@@ -56,6 +56,7 @@ type Cached struct {
 	Npcs       []Npc
 	UiMaps     []Row
 	UiMapRows  []UiMap
+	Areas      []Area
 
 	TalentTrees []TalentTree
 	TalentNodes []TalentNode
@@ -135,6 +136,10 @@ func LoadCache(dir string) (Cached, error) {
 		instMaps[i.MapID] = true
 	}
 	c.UiMapRows = BuildUiMaps(rows["UiMap"], rows["UiMapAssignment"], instMaps)
+	c.Areas = BuildAreas(rows["AreaTable"], rows["UiMapAssignment"])
+	if err := CheckForeverPlaces(c.Prov.Build, c.UiMapRows, c.Areas, c.Instances); err != nil {
+		return c, err
+	}
 	c.InstanceBosses = BuildInstanceBosses(c.Instances, iin)
 	c.Nodes = BuildNodes(GatherInput{GameObjects: rows["GameObjects"], Locks: rows["Lock"], LockTypes: rows["LockType"]})
 	if err := loadRandomSuffixes(&c, filepath.Join(filepath.Dir(dir), fetch.RandomSuffixBuild)); err != nil {
@@ -489,6 +494,9 @@ func BuildDatasetFrom(cacheBuildDir, everlootFile, talentsDir, instancesFile, pr
 		return m, err
 	}
 	if err := add(writeTable(outDir, "ui_maps.parquet", c.UiMapRows, Layout(nil, []string{"ui_map_id"}, src))); err != nil {
+		return m, err
+	}
+	if err := add(writeTable(outDir, "areas.parquet", c.Areas, Layout(nil, []string{"area_id"}, src))); err != nil {
 		return m, err
 	}
 	// names.parquet: the prebuilt name index. One row group per DefaultRowGroup rows

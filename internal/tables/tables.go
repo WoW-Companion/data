@@ -97,7 +97,8 @@ var Required = map[string][]string{
 	"ItemSet":            {"ID", "Name_lang", "ItemID_0", "ItemID_16"},
 	"QuestPOIBlob":       {"ID", "QuestID", "MapID", "UiMapID"},
 	"UiMap":              {"ID", "Name_lang", "ParentUiMapID", "Type"},
-	"UiMapAssignment":    {"ID", "UiMapID", "MapID"},
+	"UiMapAssignment":    {"ID", "UiMapID", "MapID", "AreaID"},
+	"AreaTable":          {"ID", "ZoneName", "AreaName_lang", "ContinentID", "ParentAreaID"},
 	"Creature":           {"ID", "Name_lang", "Classification", "CreatureType", "CreatureFamily"},
 	"CreatureDifficulty": {"ID", "CreatureID", "MinLevel", "MaxLevel", "FactionTemplateID"},
 
