@@ -391,6 +391,14 @@ var Tables = []Table{
 		{"parent_ui_map_id", "UiMap ParentUiMapID", "Parent UiMap; null for a top-level map."},
 		{"instance_map_id", "UiMapAssignment MapID", "instances.map_id of the dungeon or raid the UiMap is assigned to (lowest assignment id); null for an open-world map."},
 	}},
+	{"areas", tables.Area{}, wago + "AreaTable, UiMapAssignment", "One row per AreaTable row the client lists, sorted by id: zones and their subzones, so an area id (UiMapAssignment.AreaID, Questie's zone and area ids) has a name. 16591 is Riverglades and 16724 its Farholde Keep. Every row is kept, including any with an empty name.", []Col{
+		{"area_id", "AreaTable", "AreaTable id."},
+		{"name", "AreaTable AreaName_lang", "Player-facing area name; empty where the client has none."},
+		{"internal_name", "AreaTable ZoneName", "The client's internal key for the area."},
+		{"parent_area_id", "AreaTable ParentAreaID", "The zone a subzone belongs to; null for a zone."},
+		{"continent_map_id", "AreaTable ContinentID", "Map id the area is on; null when the client leaves it 0 (it does for every Riverglades row)."},
+		{"ui_map_id", "UiMapAssignment UiMapID", "ui_maps.ui_map_id of the lowest-id assignment naming exactly this area (a zone's own map); null for a subzone or an unassigned area."},
+	}},
 	{"names", names.Row{}, "derived from items, npcs, instances, recipes and item_sets", "Prebuilt name index: one row per named item, npc, instance, recipe and item set, sorted by norm, with a Bloom filter on norm. Quests carry no name, so none are listed. An exact lookup reads the row groups whose norm min/max range and Bloom filter admit the name; a prefix lookup reads those whose min/max range overlaps the prefix (see layout.md).", []Col{
 		{"norm", "derived", "The name lowercased, accent-folded, apostrophes dropped and other punctuation turned into single spaces."},
 		{"name", "", "The name as the source table spells it."},

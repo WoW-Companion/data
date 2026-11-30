@@ -441,3 +441,11 @@ Differences from the brief: Sayoc's list on the source page has no Staves (only 
 ## UI maps (`ui_maps`)
 
 One row per `UiMap` row of the client, so no `ui_map_id` is shown as a bare number. Columns read: `UiMap` `ID`, `Name_lang`, `ParentUiMapID`, `Type`; `UiMapAssignment` `UiMapID`, `MapID` (a new fetched table). `type` labels the client's `UiMap.Type` enum (0 cosmic, 1 world, 2 continent, 3 zone, 4 dungeon, 5 micro, 6 orphan; `type_id` keeps the number, and a value outside the enum is labelled "unknown"). `instance_map_id` is the `MapID` of the UiMap's lowest-id assignment that points at a dungeon or raid in `instances`; null otherwise. A zero parent is null. Every row is kept, including any with an empty name; `make dataset` does not drop them. The enum labels are from the public documentation of that enum, not checked against every row of this client.
+
+## Areas (`areas`) and the Forever-place guard
+
+`areas` is one row per `AreaTable` row (`ID`, `ZoneName`, `AreaName_lang`, `ContinentID`, `ParentAreaID`), with `ui_map_id` from the lowest-id `UiMapAssignment` whose `AreaID` is that area. It exists because the client names a zone's subzones (Riverglades 16591: Farholde Keep, Powderfuse Port, Krol'dok Stronghold's exterior, ...) only in `AreaTable`; `ui_maps` holds the zone map (2548) and `instances` the dungeon (Map 3039), but no table had area ids. `ContinentID` is 0 for every Riverglades row, so `continent_map_id` is null there.
+
+`make dataset` fails when a build from 1.60.1.71037 on lacks, or renames, any of: ui_map 2548 Riverglades, area 16591 Riverglades, area 16724 Farholde Keep, area 16727 Powderfuse Port, instance Map 3039 Krol'dok Stronghold (`foreverPlaces` in `internal/tables/areas.go`). No filter of the pipeline drops Forever-only maps; the guard keeps it so.
+
+**Content gap (DATA-050).** The client has no zone column for quests: `QuestV2` rows (6,626) carry no area, and `QuestPOIBlob` holds 57 rows, none on uiMap 2548. Forever's creature table (`Creature`, 189 rows) holds no Riverglades creature. Riverglades quests and NPCs therefore come only from Everloot's observed corpus (`quests_observed`, `npcs` zone placement), which fills as players report them; at this build the corpus endpoint answered HTTP 429 from the build machine, so none was read.
