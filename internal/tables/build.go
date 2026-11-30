@@ -57,6 +57,7 @@ type Cached struct {
 	UiMaps     []Row
 	UiMapRows  []UiMap
 	Areas      []Area
+	MapBounds  []MapBounds
 
 	TalentTrees []TalentTree
 	TalentNodes []TalentNode
@@ -137,6 +138,10 @@ func LoadCache(dir string) (Cached, error) {
 	}
 	c.UiMapRows = BuildUiMaps(rows["UiMap"], rows["UiMapAssignment"], instMaps)
 	c.Areas = BuildAreas(rows["AreaTable"], rows["UiMapAssignment"])
+	c.MapBounds = BuildMapBounds(rows["UiMap"], rows["UiMapAssignment"])
+	if err := CheckMapBounds(rows["UiMap"], rows["UiMapAssignment"], c.MapBounds); err != nil {
+		return c, err
+	}
 	if err := CheckForeverPlaces(c.Prov.Build, c.UiMapRows, c.Areas, c.Instances); err != nil {
 		return c, err
 	}
@@ -497,6 +502,9 @@ func BuildDatasetFrom(cacheBuildDir, everlootFile, talentsDir, instancesFile, pr
 		return m, err
 	}
 	if err := add(writeTable(outDir, "areas.parquet", c.Areas, Layout(nil, []string{"area_id"}, src))); err != nil {
+		return m, err
+	}
+	if err := add(writeTable(outDir, "map_bounds.parquet", c.MapBounds, Layout(nil, []string{"ui_map_id"}, src))); err != nil {
 		return m, err
 	}
 	// names.parquet: the prebuilt name index. One row group per DefaultRowGroup rows
