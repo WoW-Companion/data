@@ -322,7 +322,7 @@ func BuildDatasetFrom(cacheBuildDir, everlootFile, talentsDir, instancesFile, pr
 			hasLoot[r.SourceID] = true
 		}
 	}
-	trainers, trainerSpells := BuildTrainers(everloot.BuildTrainerOffers(corpus), c.Recipes, c.Npcs, everloot.BuildNpcZones(ev.NpcZones), c.UiMaps, c.SkillLineNames, npcPages)
+	trainers, trainerSpells := BuildTrainers(everloot.BuildTrainerOffers(corpus, TrainerLookup(c.Recipes, c.SkillLineNames)), c.Recipes, c.Npcs, everloot.BuildNpcZones(ev.NpcZones), c.UiMaps, c.SkillLineNames, npcPages)
 	trainers, ts := carried(prev, "trainers.parquet", corpusGone, trainers, corpusSrc)
 	trainerSpells, tss := carried(prev, "trainer_spells.parquet", corpusGone, trainerSpells, corpusSrc)
 	nodeObs, nodeYields := everloot.BuildGatherObs(corpus)

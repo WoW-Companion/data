@@ -57,14 +57,15 @@ type npcPageAnswer struct {
 	} `json:"answer"`
 }
 
-// TrainerNpcIDs lists the creature ids of the corroborated trainer offers, sorted.
-func TrainerNpcIDs(offers []TrainerOffer) []int32 {
+// TrainerNpcIDs lists the creature ids that trainer windows name, sorted: the creatures
+// whose name and place the NPC page is asked for.
+func TrainerNpcIDs(c Corpus) []int32 {
 	seen := map[int32]bool{}
 	var ids []int32
-	for _, o := range offers {
-		if !seen[o.NpcID] {
-			seen[o.NpcID] = true
-			ids = append(ids, o.NpcID)
+	for _, r := range c.Trainers {
+		if r.TrainerNpcID > 0 && !seen[r.TrainerNpcID] {
+			seen[r.TrainerNpcID] = true
+			ids = append(ids, r.TrainerNpcID)
 		}
 	}
 	slices.Sort(ids)

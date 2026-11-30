@@ -32,6 +32,30 @@ type TrainerSpell struct {
 	CostCopper    *int64 `parquet:"cost_copper,optional"`
 	RequiredSkill *int16 `parquet:"required_skill,optional"`
 	Reporters     int32  `parquet:"reporters"`
+	// ProfessionReporters is the installs that saw any trainer of the profession offer the
+	// recipe; at least two for every row, whatever Reporters says.
+	ProfessionReporters int32 `parquet:"profession_reporters"`
+}
+
+// TrainerLookup lets Everloot's trainer records be read in the client's terms: the profession
+// skill lines (by id) and the recipes (by spell id and by English name) of the build.
+func TrainerLookup(recipes []Recipe, professions []string) *everloot.TrainerLookup {
+	l := &everloot.TrainerLookup{SkillLines: map[int32]string{}, Recipes: map[int32]everloot.TrainerRecipe{}, ByName: map[string][]int32{}}
+	for _, r := range recipes {
+		if len(professions) > 0 && !slices.Contains(professions, r.SkillLineName) {
+			continue
+		}
+		l.SkillLines[r.SkillLineID] = r.SkillLineName
+		if r.Name == nil {
+			continue
+		}
+		l.Recipes[r.SpellID] = everloot.TrainerRecipe{Profession: r.SkillLineName, Name: *r.Name}
+		k := r.SkillLineName + "\x00" + *r.Name
+		if !slices.Contains(l.ByName[k], r.SpellID) {
+			l.ByName[k] = append(l.ByName[k], r.SpellID)
+		}
+	}
+	return l
 }
 
 func uiNames(uiMaps []Row) map[int32]string {
@@ -73,8 +97,14 @@ func BuildTrainers(offers []everloot.TrainerOffer, recipes []Recipe, npcs []Npc,
 		if len(professions) > 0 && !slices.Contains(professions, o.Profession) {
 			continue // a profession named in an install's own language
 		}
-		ts := TrainerSpell{NpcID: o.NpcID, Recipe: o.Recipe, Profession: o.Profession, CostCopper: o.CostCopper, RequiredSkill: o.RequiredSkill, Reporters: o.Reporters}
-		if ids := bySpell[pn{o.Profession, o.Recipe}]; len(ids) == 1 {
+		ts := TrainerSpell{NpcID: o.NpcID, Recipe: o.Recipe, Profession: o.Profession, CostCopper: o.CostCopper, RequiredSkill: o.RequiredSkill, Reporters: o.Reporters, ProfessionReporters: o.ProfessionReporters}
+		if ts.ProfessionReporters == 0 {
+			ts.ProfessionReporters = o.Reporters
+		}
+		if o.SpellID > 0 {
+			id := o.SpellID
+			ts.SpellID = &id
+		} else if ids := bySpell[pn{o.Profession, o.Recipe}]; len(ids) == 1 {
 			ts.SpellID = &ids[0]
 		}
 		spells = append(spells, ts)

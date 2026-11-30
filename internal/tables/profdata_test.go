@@ -72,6 +72,9 @@ func TestBuildTrainers(t *testing.T) {
 	if len(tr) != 2 || *tr[0].Name != "Trainer Bo" || *tr[0].ZoneName != "The Barrens" || tr[0].Recipes != 2 || tr[0].Reporters != 3 || tr[1].Name != nil || tr[1].ZoneID != nil {
 		t.Fatalf("trainers %+v", tr)
 	}
+	if ts[0].ProfessionReporters != 3 || ts[1].ProfessionReporters != 2 {
+		t.Errorf("profession reporters default to reporters: %+v", ts)
+	}
 	if *ts[0].SpellID != 100 || ts[1].SpellID != nil || *ts[2].SpellID != 200 {
 		t.Errorf("spells %+v", ts)
 	}

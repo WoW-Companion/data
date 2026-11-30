@@ -75,7 +75,7 @@ func TestPlaceTieBreak(t *testing.T) {
 }
 
 func TestTrainerNpcIDs(t *testing.T) {
-	got := TrainerNpcIDs([]TrainerOffer{{NpcID: 9}, {NpcID: 3}, {NpcID: 9}})
+	got := TrainerNpcIDs(Corpus{Trainers: []TrainerRecord{{TrainerNpcID: 9}, {TrainerNpcID: 3}, {TrainerNpcID: 9}, {TrainerNpcID: 0}}})
 	if !reflect.DeepEqual(got, []int32{3, 9}) {
 		t.Errorf("got %v", got)
 	}

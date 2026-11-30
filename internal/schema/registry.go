@@ -274,7 +274,7 @@ var Tables = []Table{
 		{"profession", "SkillLine", "Skill line name of the recipe."},
 		{"required_skill", "ItemSparse RequiredSkillRank", "Skill rank the item itself needs; null when the client stores zero."},
 	}},
-	{"trainers", tables.Trainer{}, everlootTrainers, "One row per trainer and profession that at least two installs saw teaching a recipe, sorted by npc. Name, zone and position come from Everloot's NPC page (a name or pin needs three installs agreeing) and the located_in zone for the creature; faction is null: no allowed source gives it.", []Col{
+	{"trainers", tables.Trainer{}, everlootTrainers, "One row per trainer and profession with a corroborated recipe in trainer_spells, sorted by npc. Name, zone and position come from Everloot's NPC page (a name or pin needs three installs agreeing) and the located_in zone for the creature; faction is null: no allowed source gives it.", []Col{
 		{"npc_id", "", "Trainer creature id."},
 		{"name", "npcs", "Creature name when npcs holds the id (the client, the drop rows or Everloot's NPC page); null when none names it."},
 		{"profession", "", "Profession the trainer teaches."},
@@ -284,16 +284,17 @@ var Tables = []Table{
 		{"y", "Everloot NPC page", "Position down the zone map in percent; null with x."},
 		{"faction", "none", "Always null: no allowed source gives it."},
 		{"recipes", "derived", "Corroborated recipes the trainer offers (rows in trainer_spells)."},
-		{"reporters", "", "Most installs that agreed on one of its offers."},
+		{"reporters", "", "Most installs that saw it offer one recipe."},
 	}},
-	{"trainer_spells", tables.TrainerSpell{}, everlootTrainers, "One row per recipe a trainer teaches that at least two distinct installs saw.", []Col{
+	{"trainer_spells", tables.TrainerSpell{}, everlootTrainers, "One row per recipe a trainer teaches that is corroborated: at least two distinct installs saw this trainer offer it, or one install did and at least two installs saw trainers of the profession offer it (reporters and profession_reporters say which). Installs in any language count: a record is read by the client's skill line and spell ids when it carries them, else by its English profession and recipe name.", []Col{
 		{"npc_id", "", "Trainer creature id."},
-		{"spell_id", "recipes", "recipes.spell_id when exactly one recipe of that profession carries the offered name; null otherwise (the window names the recipe, not the spell)."},
-		{"recipe_name", "", "Recipe name as the install saw it."},
+		{"spell_id", "recipes", "The offer's spell id when the record carries one that is a recipe of that profession, else recipes.spell_id when exactly one recipe of that profession carries the offered English name; null otherwise."},
+		{"recipe_name", "", "The recipe's English name from the client when spell_id is set, else the name as the install saw it."},
 		{"profession", "", "Profession of the offer."},
-		{"cost_copper", "", "Training cost in copper; null unless two installs agree."},
-		{"required_skill", "", "Skill rank the trainer requires; null unless two installs agree."},
-		{"reporters", "", "Distinct installs that saw the offer."},
+		{"cost_copper", "", "Training cost in copper; null unless two installs agree (at this trainer, else across the profession's trainers)."},
+		{"required_skill", "", "Skill rank the trainer requires; null unless two installs agree (at this trainer, else across the profession's trainers)."},
+		{"reporters", "", "Distinct installs that saw this trainer offer the recipe."},
+		{"profession_reporters", "derived", "Distinct installs that saw any trainer of the profession offer the recipe; at least 2 on every row."},
 	}},
 	{"gathering_nodes", tables.GatheringNode{}, "Everloot loot windows (CC BY-SA 4.0), wago.tools Lock, LockType, GameObjects. Data from Everloot (https://everloot.app), CC BY-SA 4.0.", "One row per herb or mining node in a zone that at least two installs looted. Empty until the loot windows are fetched (wowc-data fetch -loot).", []Col{
 		{"node_id", "", "Game object id."},
