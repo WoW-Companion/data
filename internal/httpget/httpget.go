@@ -27,6 +27,18 @@ type Getter struct {
 	waited time.Duration
 }
 
+// StatusError is the error of an answer that was not 200 and was not retried further; the
+// caller can tell a missing page (404) from a failure.
+type StatusError struct {
+	URL        string
+	Status     int
+	RetryAfter string
+}
+
+func (e *StatusError) Error() string {
+	return fmt.Sprintf("%s: HTTP %d (Retry-After %q)", e.URL, e.Status, e.RetryAfter)
+}
+
 // RetryAfter reads a Retry-After header in seconds; 0 when absent or not a number.
 func RetryAfter(h string) time.Duration {
 	n, err := strconv.Atoi(h)
@@ -72,7 +84,7 @@ func (g *Getter) get(u string) ([]byte, error) {
 			return body, nil
 		}
 		if err == nil {
-			last = fmt.Errorf("%s: HTTP %d (Retry-After %q)", u, status, retryAfter)
+			last = &StatusError{URL: u, Status: status, RetryAfter: retryAfter}
 			if !retryable(status) {
 				return nil, last
 			}

@@ -68,7 +68,7 @@ func TestBuildTrainers(t *testing.T) {
 	npcs := []Npc{{ID: 7, Name: "Trainer Bo"}}
 	zones := map[int32]everloot.NpcZone{7: {ZoneID: 1413}}
 	ui := []Row{{"ID": "1413", "Name_lang": "The Barrens"}}
-	tr, ts := BuildTrainers(offers, recipeFx(), npcs, zones, ui, nil)
+	tr, ts := BuildTrainers(offers, recipeFx(), npcs, zones, ui, nil, everloot.NpcPages{})
 	if len(tr) != 2 || *tr[0].Name != "Trainer Bo" || *tr[0].ZoneName != "The Barrens" || tr[0].Recipes != 2 || tr[0].Reporters != 3 || tr[1].Name != nil || tr[1].ZoneID != nil {
 		t.Fatalf("trainers %+v", tr)
 	}
@@ -77,6 +77,36 @@ func TestBuildTrainers(t *testing.T) {
 	}
 	if got := TrainedSpells(ts); !got[100] || got[101] || !got[200] {
 		t.Errorf("trained %v", got)
+	}
+}
+
+// An agreed pin places a trainer located_in does not, and a trainer located_in places gets
+// the pin's position only when the pin is on the same map.
+func TestBuildTrainersPlacedByPin(t *testing.T) {
+	offers := []everloot.TrainerOffer{
+		{NpcID: 7, Profession: "Alchemy", Recipe: "Elixir", Reporters: 2},
+		{NpcID: 8, Profession: "Cooking", Recipe: "Roast", Reporters: 2},
+		{NpcID: 9, Profession: "Cooking", Recipe: "Roast", Reporters: 2},
+	}
+	zones := map[int32]everloot.NpcZone{8: {ZoneID: 1413}, 9: {ZoneID: 1413}}
+	ui := []Row{{"ID": "1413", "Name_lang": "The Barrens"}, {"ID": "1458", "Name_lang": "Undercity"}}
+	pages := everloot.NpcPages{Pages: map[int32]everloot.NpcPage{
+		7: {Name: "Trainer Bo", Pins: []everloot.NpcPin{{MapID: 1458, X: 60, Y: 28.7, Reporters: 3}}},
+		8: {Pins: []everloot.NpcPin{{MapID: 1413, X: 51.5, Y: 30, Reporters: 4}}},
+		9: {Pins: []everloot.NpcPin{{MapID: 1458, X: 1, Y: 2, Reporters: 3}}},
+	}}
+	tr, _ := BuildTrainers(offers, recipeFx(), []Npc{{ID: 7, Name: "Trainer Bo"}}, zones, ui, nil, pages)
+	if len(tr) != 3 {
+		t.Fatalf("trainers %+v", tr)
+	}
+	if t7 := tr[0]; *t7.ZoneName != "Undercity" || *t7.X != 60 || *t7.Y != 28.7 {
+		t.Errorf("pin places an unplaced trainer: %+v", t7)
+	}
+	if t8 := tr[1]; *t8.ZoneName != "The Barrens" || *t8.X != 51.5 {
+		t.Errorf("pin on the same map gives the position: %+v", t8)
+	}
+	if t9 := tr[2]; *t9.ZoneName != "The Barrens" || t9.X != nil || t9.Y != nil {
+		t.Errorf("pin on another map is not used: %+v", t9)
 	}
 }
 

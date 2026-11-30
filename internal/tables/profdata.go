@@ -47,7 +47,7 @@ func uiNames(uiMaps []Row) map[int32]string {
 // BuildTrainers makes trainer_spells and trainers from corroborated offers. A recipe name
 // links to a spell when exactly one recipe of the offer's profession carries it. A trainer's
 // zone is Everloot's located_in zone for the creature; its name comes from npcs.
-func BuildTrainers(offers []everloot.TrainerOffer, recipes []Recipe, npcs []Npc, zones map[int32]everloot.NpcZone, uiMaps []Row, professions []string) ([]Trainer, []TrainerSpell) {
+func BuildTrainers(offers []everloot.TrainerOffer, recipes []Recipe, npcs []Npc, zones map[int32]everloot.NpcZone, uiMaps []Row, professions []string, pages everloot.NpcPages) ([]Trainer, []TrainerSpell) {
 	type pn struct{ prof, name string }
 	bySpell := map[pn][]int32{}
 	for _, r := range recipes {
@@ -86,7 +86,19 @@ func BuildTrainers(offers []everloot.TrainerOffer, recipes []Recipe, npcs []Npc,
 			}
 			if z, ok := zones[o.NpcID]; ok {
 				t.ZoneID = &z.ZoneID
-				if n, ok := ui[z.ZoneID]; ok {
+			}
+			if pin, ok := pages.Place(o.NpcID); ok {
+				// the agreed pin places a trainer Everloot's located_in relation does not,
+				// and gives the position where it is on the same map
+				if t.ZoneID == nil {
+					t.ZoneID = &pin.MapID
+				}
+				if *t.ZoneID == pin.MapID {
+					t.X, t.Y = &pin.X, &pin.Y
+				}
+			}
+			if t.ZoneID != nil {
+				if n, ok := ui[*t.ZoneID]; ok {
 					t.ZoneName = &n
 				}
 			}

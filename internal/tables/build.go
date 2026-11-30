@@ -212,6 +212,19 @@ func CorpusSource(c everloot.Corpus, drops everloot.Snapshot) manifest.Source {
 	return manifest.Source{Name: everloot.CorpusName, Version: everloot.SourceVersion(c.Origin, c.DataAsOf), Retrieved: c.Retrieved, License: everLicense(c.Origin)}
 }
 
+// NpcPagesName is the manifest source name of the trainer names and places read from
+// Everloot's NPC page tool.
+const NpcPagesName = "Everloot (https://everloot.app), NPC pages (agreed names and map pins)"
+
+// NpcPagesSources is the manifest source of the NPC pages a build read, with the Everloot
+// attribution; none when no page was cached (the tables then rest on their other sources).
+func NpcPagesSources(p everloot.NpcPages) []manifest.Source {
+	if len(p.Pages) == 0 {
+		return nil
+	}
+	return []manifest.Source{{Name: NpcPagesName, Version: "api retrieved " + p.Retrieved, Retrieved: p.Retrieved, License: everLicense(everloot.OriginAPI)}}
+}
+
 func writeTable[T any](outDir, name string, rows []T, opts parquetio.Options) (manifest.Table, error) {
 	n, sum, err := parquetio.WriteFile(filepath.Join(outDir, name), rows, opts)
 	return manifest.Table{Path: name, Rows: n, SHA256: sum, SortKeys: opts.Sort, Sources: opts.Sources}, err
@@ -297,6 +310,11 @@ func BuildDatasetFrom(cacheBuildDir, everlootFile, talentsDir, instancesFile, pr
 	rows = everloot.MergeNewKeys(rows, everloot.BuildSoldBy(corpus, vendors))
 	creatures, clientOnly, _ := ZoneCoverage(c.Npcs, rows)
 	c.Npcs = AddEverlootNpcs(c.Npcs, rows, everloot.BuildNpcNames(ev.Rates))
+	npcPages, err := everloot.LoadNpcPages(filepath.Join(filepath.Dir(everlootFile), everloot.NpcPagesFile))
+	if err != nil {
+		return manifest.Manifest{}, err
+	}
+	c.Npcs = AddNpcPages(c.Npcs, npcPages.Names())
 	ApplyNpcZones(c.Npcs, c.UiMaps, everloot.BuildNpcZones(ev.NpcZones))
 	hasLoot := map[int32]bool{}
 	for _, r := range rows {
@@ -304,7 +322,7 @@ func BuildDatasetFrom(cacheBuildDir, everlootFile, talentsDir, instancesFile, pr
 			hasLoot[r.SourceID] = true
 		}
 	}
-	trainers, trainerSpells := BuildTrainers(everloot.BuildTrainerOffers(corpus), c.Recipes, c.Npcs, everloot.BuildNpcZones(ev.NpcZones), c.UiMaps, c.SkillLineNames)
+	trainers, trainerSpells := BuildTrainers(everloot.BuildTrainerOffers(corpus), c.Recipes, c.Npcs, everloot.BuildNpcZones(ev.NpcZones), c.UiMaps, c.SkillLineNames, npcPages)
 	trainers, ts := carried(prev, "trainers.parquet", corpusGone, trainers, corpusSrc)
 	trainerSpells, tss := carried(prev, "trainer_spells.parquet", corpusGone, trainerSpells, corpusSrc)
 	nodeObs, nodeYields := everloot.BuildGatherObs(corpus)
@@ -372,7 +390,7 @@ func BuildDatasetFrom(cacheBuildDir, everlootFile, talentsDir, instancesFile, pr
 	if err := add(writeTable(outDir, "quests.parquet", c.Quests, byID)); err != nil {
 		return m, err
 	}
-	if err := add(writeTable(outDir, "npcs.parquet", c.Npcs, Layout(nil, []string{"id"}, src, EverlootSource(ev)))); err != nil {
+	if err := add(writeTable(outDir, "npcs.parquet", c.Npcs, Layout(nil, []string{"id"}, append([]manifest.Source{src, EverlootSource(ev)}, NpcPagesSources(npcPages)...)...))); err != nil {
 		return m, err
 	}
 	if err := add(writeTable(outDir, "talent_trees.parquet", c.TalentTrees, Layout(nil, []string{"tree_id", "group_id"}, src))); err != nil {
@@ -451,7 +469,7 @@ func BuildDatasetFrom(cacheBuildDir, everlootFile, talentsDir, instancesFile, pr
 	if err := add(writeTable(outDir, "recipe_items.parquet", c.RecipeItems, Layout(nil, []string{"item_id", "teaches_spell_id"}, src))); err != nil {
 		return m, err
 	}
-	if err := add(writeTable(outDir, "trainers.parquet", trainers, Layout(nil, []string{"npc_id", "profession"}, ts, src))); err != nil {
+	if err := add(writeTable(outDir, "trainers.parquet", trainers, Layout(nil, []string{"npc_id", "profession"}, append([]manifest.Source{ts, src}, NpcPagesSources(npcPages)...)...))); err != nil {
 		return m, err
 	}
 	if err := add(writeTable(outDir, "trainer_spells.parquet", trainerSpells, Layout(nil, []string{"npc_id", "profession", "recipe_name"}, tss, src))); err != nil {

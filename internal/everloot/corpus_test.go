@@ -173,3 +173,49 @@ func TestFetchCorpusStopsOnError(t *testing.T) {
 		t.Error("no cache after a failed fetch")
 	}
 }
+
+// A fetch stopped by a rate limit keeps the kinds it finished, and the next run asks only for
+// the rest; the part files are removed once the corpus is cached.
+func TestFetchCorpusResumesAfterLimit(t *testing.T) {
+	Delay = time.Millisecond
+	limited := true
+	asked := map[string]int{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == SettledPath {
+			json.NewEncoder(w).Encode(map[string]any{"quest": []int64{}, "vendor": []int64{}})
+			return
+		}
+		kind := r.URL.Query().Get("kinds")
+		asked[kind]++
+		if kind == KindVendorRec && limited {
+			w.Header().Set("Retry-After", "100000")
+			http.Error(w, "slow down", http.StatusTooManyRequests)
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]any{"dataAsOf": "d", "attribution": Attribution{Credit: Credit}, "next": nil,
+			"records": []map[string]any{{"kind": kind, "installId": "a", "trainerNpcId": 7, "profession": "Cooking", "recipe": "R", "questId": 91001, "title": "T", "vendorNpcId": 601}}})
+	}))
+	defer srv.Close()
+	dir := t.TempDir()
+	if _, err := FetchCorpus(srv.URL, dir, "now", "b1"); err == nil {
+		t.Fatal("a limit past the retry budget must stop the fetch")
+	}
+	if _, err := os.Stat(filepath.Join(dir, CorpusFile)); err == nil {
+		t.Fatal("no corpus cache after a stopped fetch")
+	}
+	if _, err := os.Stat(kindPartPath(dir, KindTrainerRec)); err != nil {
+		t.Fatalf("the finished kind is kept: %v", err)
+	}
+	limited = false
+	trainerAsks := asked[KindTrainerRec]
+	c, err := FetchCorpus(srv.URL, dir, "later", "b1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if asked[KindTrainerRec] != trainerAsks || len(c.Trainers) != 1 || len(c.Quests) != 1 {
+		t.Errorf("the kept kind is not asked for again: trainer asks %d→%d, corpus %+v", trainerAsks, asked[KindTrainerRec], c)
+	}
+	if _, err := os.Stat(kindPartPath(dir, KindTrainerRec)); err == nil {
+		t.Error("part files are removed once the corpus is cached")
+	}
+}
