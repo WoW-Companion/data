@@ -540,6 +540,25 @@ One row per AreaTable row the client lists, sorted by id: zones and their subzon
 | `continent_map_id` | `int32` | yes | AreaTable ContinentID | Map id the area is on; null when the client leaves it 0 (it does for every Riverglades row). |
 | `ui_map_id` | `int32` | yes | UiMapAssignment UiMapID | ui_maps.ui_map_id of the lowest-id assignment naming exactly this area (a zone's own map); null for a subzone or an unassigned area. |
 
+## map_bounds
+
+One row per zone-type map with a world rectangle, sorted by ui_map_id: where the zone sits in the world, so two zones' rectangles show where they meet. World coordinates are the client's: x is larger further north, y larger further west. 1431 is Duskwood, 1433 Redridge Mountains, 2548 Riverglades (Forever only), 1418 Badlands. Source: wago.tools client table UiMap, UiMapAssignment. File: `map_bounds.parquet`.
+
+| Column | Type | Null | Source | Meaning |
+| --- | --- | --- | --- | --- |
+| `ui_map_id` | `int32` | no | UiMapAssignment UiMapID | ui_maps.ui_map_id of the zone map. |
+| `name` | `string` | no | UiMap Name_lang | Map name. |
+| `continent_ui_map_id` | `int32` | yes | UiMap ParentUiMapID | Nearest continent-type ancestor map (1415 Eastern Kingdoms, 1414 Kalimdor); null when none. |
+| `world_map_id` | `int32` | no | UiMapAssignment MapID | Client Map id of the rectangle (0 Eastern Kingdoms, 1 Kalimdor). |
+| `world_min_x` | `float64` | no | UiMapAssignment Region_0/Region_3 | Smaller world x (south edge) of the rectangle. |
+| `world_min_y` | `float64` | no | UiMapAssignment Region_1/Region_4 | Smaller world y (east edge) of the rectangle. |
+| `world_max_x` | `float64` | no | UiMapAssignment Region_0/Region_3 | Larger world x (north edge) of the rectangle. |
+| `world_max_y` | `float64` | no | UiMapAssignment Region_1/Region_4 | Larger world y (west edge) of the rectangle. |
+| `continent_left_pct` | `float64` | yes | derived | West edge of the zone on the continent map, percent of its width from the left; null without a continent assignment on the same Map. |
+| `continent_top_pct` | `float64` | yes | derived | North edge on the continent map, percent of its height from the top. |
+| `continent_right_pct` | `float64` | yes | derived | East edge on the continent map, percent of its width from the left. |
+| `continent_bottom_pct` | `float64` | yes | derived | South edge on the continent map, percent of its height from the top. |
+
 ## names
 
 Prebuilt name index: one row per named item, npc, instance, recipe and item set, sorted by norm, with a Bloom filter on norm. Quests carry no name, so none are listed. An exact lookup reads the row groups whose norm min/max range and Bloom filter admit the name; a prefix lookup reads those whose min/max range overlaps the prefix (see layout.md). Source: derived from items, npcs, instances, recipes and item_sets. File: `names.parquet`.

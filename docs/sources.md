@@ -450,6 +450,12 @@ One row per `UiMap` row of the client, so no `ui_map_id` is shown as a bare numb
 
 **Content gap (DATA-050).** The client has no zone column for quests: `QuestV2` rows (6,626) carry no area, and `QuestPOIBlob` holds 57 rows, none on uiMap 2548. Forever's creature table (`Creature`, 189 rows) holds no Riverglades creature. Riverglades quests and NPCs therefore come only from Everloot's observed corpus (`quests_observed`, `npcs` zone placement), which fills as players report them; at this build the corpus endpoint answered HTTP 429 from the build machine, so none was read.
 
+## Map bounds (`map_bounds`)
+
+One row per zone-type `UiMap` (`Type` 3) that has a `UiMapAssignment` with a world rectangle, so the app can see where two zones meet. Columns read: `UiMap` `ID`, `Name_lang`, `ParentUiMapID`, `Type`; `UiMapAssignment` `ID`, `UiMapID`, `MapID`, `Region_0`/`Region_1` (one corner, x and y) and `Region_3`/`Region_4` (the opposite corner). The world rectangle is the lowest-id assignment of the map with a non-empty rectangle; the corners are stored as min and max. Coordinates are the client's: larger x is further north, larger y further west. `world_map_id` is the assignment's `MapID`. The continent is the nearest `Type` 2 ancestor via `ParentUiMapID` (1415 Eastern Kingdoms, 1414 Kalimdor; Riverglades 2548 hangs off 1415); the four `continent_*_pct` columns place the zone on that continent's own assignment rectangle (same `MapID`), left and top at 0, derived by `(continent edge - zone edge) / continent span * 100`. They are null where the continent has no assignment on that Map. Forever-only zones are included.
+
+`make dataset` fails when a zone map whose continent is assigned to Map 0 or 1 has no row (`CheckMapBounds`). Zone-map rectangles in the client are the zone's bounding box, so neighbouring zones can overlap by a little; Duskwood and Redridge Mountains overlap in a corner.
+
 ## Trainer offers, trainer names and places (2026-11-30)
 
 Why `trainer_spells` was short and `trainers` had no names, found by reading all 6,084 `trainer_seen` records (dataAsOf 2026-11-30T19:11Z; 32 installs; Everloot, CC BY-SA 4.0):
