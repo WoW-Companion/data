@@ -27,11 +27,15 @@ const (
 )
 
 // TrainerRecord is one public record of kind trainer_seen: one recipe offered by one
-// trainer to one install. The recipe is named in the install's language, not by spell id.
+// trainer to one install. The recipe is named in the install's language; a record from a
+// newer client also carries the client's skill line and spell ids, which do not depend on
+// the language.
 type TrainerRecord struct {
 	InstallID    string `json:"installId"`
 	Profession   string `json:"profession"`
+	SkillLineID  int32  `json:"skillLineId,omitempty"`
 	Recipe       string `json:"recipe"`
+	SpellID      int32  `json:"spellId,omitempty"`
 	RequiredRank *int32 `json:"requiredRank,omitempty"`
 	CostCopper   *int64 `json:"costCopper,omitempty"`
 	TrainerNpcID int32  `json:"trainerNpcId"`
@@ -54,61 +58,147 @@ type LootRecord struct {
 	Items            []LootItem `json:"items"`
 }
 
-// TrainerOffer is one corroborated recipe a trainer teaches. Cost and rank are null unless
-// at least MinReporters installs agree on the value.
+// TrainerOffer is one recipe a trainer teaches, kept when the offer is corroborated. Cost
+// and rank are null unless at least MinReporters installs agree on the value. SpellID is the
+// recipe's spell when the offer names it (the record's spell id, or the recipe's English name
+// matching one recipe of the profession) and 0 otherwise. Reporters is the installs that saw
+// this trainer offer it; ProfessionReporters the installs that saw any trainer of the
+// profession offer it.
 type TrainerOffer struct {
-	NpcID         int32
-	Profession    string
-	Recipe        string
-	CostCopper    *int64
-	RequiredSkill *int16
-	Reporters     int32
+	NpcID               int32
+	Profession          string
+	Recipe              string
+	SpellID             int32
+	CostCopper          *int64
+	RequiredSkill       *int16
+	Reporters           int32
+	ProfessionReporters int32
 }
 
-// BuildTrainerOffers keeps an offer (trainer, profession, recipe name) that at least
-// MinReporters distinct installs saw. Sorted by trainer, profession and recipe.
-func BuildTrainerOffers(c Corpus) []TrainerOffer {
-	type key struct {
-		npc       int32
-		prof, rec string
+// TrainerRecipe is a recipe of the client tables, as the trainer offers are matched to it.
+type TrainerRecipe struct {
+	Profession string
+	Name       string
+}
+
+// TrainerLookup is the client's recipes and profession skill lines, which let an offer be
+// read whatever language the install played in. A nil lookup reads every record as it names
+// itself.
+type TrainerLookup struct {
+	SkillLines map[int32]string        // skill line id to the profession's English name
+	Recipes    map[int32]TrainerRecipe // recipe spell id to its profession and English name
+	ByName     map[string][]int32      // profession and "\x00" and English name to the recipe spells that carry it
+}
+
+func (l *TrainerLookup) known(prof string) bool {
+	for _, n := range l.SkillLines {
+		if n == prof {
+			return true
+		}
 	}
-	type agg struct {
-		installs map[string]struct{}
-		cost     vote[int64]
-		rank     vote[int16]
+	return false
+}
+
+// offerKey is what the installs' records agree on: a recipe's spell when it can be told,
+// else its English name.
+type offerKey struct {
+	prof, rec string
+	spell     int32
+}
+
+// resolve reads one record in the client's terms: the profession by skill line id (else by
+// its own English name), the recipe by spell id (else by English name). ok is false for a
+// record in another language the ids do not rescue.
+func (l *TrainerLookup) resolve(r TrainerRecord) (k offerKey, ok bool) {
+	if l == nil {
+		return offerKey{prof: r.Profession, rec: r.Recipe}, true
 	}
-	by := map[key]*agg{}
+	prof := r.Profession
+	if n, found := l.SkillLines[r.SkillLineID]; r.SkillLineID > 0 && found {
+		prof = n
+	} else if !l.known(prof) {
+		return k, false
+	}
+	if rc, found := l.Recipes[r.SpellID]; r.SpellID > 0 && found && rc.Profession == prof {
+		return offerKey{prof: prof, rec: rc.Name, spell: r.SpellID}, true
+	}
+	if r.Recipe == "" || !names.IsEnglish(r.Recipe) {
+		return k, false
+	}
+	if ids := l.ByName[prof+"\x00"+r.Recipe]; len(ids) == 1 {
+		return offerKey{prof: prof, rec: r.Recipe, spell: ids[0]}, true
+	}
+	return offerKey{prof: prof, rec: r.Recipe}, true
+}
+
+type offerAgg struct {
+	installs map[string]struct{}
+	cost     vote[int64]
+	rank     vote[int16]
+}
+
+func (a *offerAgg) add(r TrainerRecord) {
+	a.installs[r.InstallID] = struct{}{}
+	if r.CostCopper != nil && *r.CostCopper >= 0 {
+		a.cost.add(*r.CostCopper, r.InstallID)
+	}
+	if r.RequiredRank != nil && *r.RequiredRank > 0 {
+		a.rank.add(int16(*r.RequiredRank), r.InstallID)
+	}
+}
+
+func newOfferAgg() *offerAgg {
+	return &offerAgg{installs: map[string]struct{}{}, cost: vote[int64]{}, rank: vote[int16]{}}
+}
+
+// BuildTrainerOffers keeps an offer (trainer, profession, recipe) that at least MinReporters
+// distinct installs saw at that trainer, or that one install saw at that trainer while at
+// least MinReporters installs saw the recipe offered by trainers of the profession (the
+// recipe is a trainer recipe, corroborated; the trainer is one install's word, which
+// Reporters says). Cost and rank are the values at least MinReporters installs agree on at
+// the trainer, else across the profession's trainers. Sorted by trainer, profession and
+// recipe.
+func BuildTrainerOffers(c Corpus, lk *TrainerLookup) []TrainerOffer {
+	by := map[offerKey]map[int32]*offerAgg{} // recipe, then trainer
+	prof := map[offerKey]*offerAgg{}
 	for _, r := range c.Trainers {
-		if r.TrainerNpcID <= 0 || r.InstallID == "" || r.Profession == "" || r.Recipe == "" {
+		if r.TrainerNpcID <= 0 || r.InstallID == "" {
 			continue
 		}
-		k := key{r.TrainerNpcID, r.Profession, r.Recipe}
-		a := by[k]
-		if a == nil {
-			a = &agg{installs: map[string]struct{}{}, cost: vote[int64]{}, rank: vote[int16]{}}
-			by[k] = a
+		k, ok := lk.resolve(r)
+		if !ok || k.prof == "" || (k.rec == "" && k.spell == 0) {
+			continue
 		}
-		a.installs[r.InstallID] = struct{}{}
-		if r.CostCopper != nil && *r.CostCopper >= 0 {
-			a.cost.add(*r.CostCopper, r.InstallID)
+		if by[k] == nil {
+			by[k] = map[int32]*offerAgg{}
+			prof[k] = newOfferAgg()
 		}
-		if r.RequiredRank != nil && *r.RequiredRank > 0 {
-			a.rank.add(int16(*r.RequiredRank), r.InstallID)
+		if by[k][r.TrainerNpcID] == nil {
+			by[k][r.TrainerNpcID] = newOfferAgg()
 		}
+		by[k][r.TrainerNpcID].add(r)
+		prof[k].add(r)
 	}
 	out := []TrainerOffer{}
-	for k, a := range by {
-		if len(a.installs) < MinReporters {
-			continue
+	for k, trainers := range by {
+		pa := prof[k]
+		if len(pa.installs) < MinReporters {
+			continue // no trainer of the profession was seen offering it twice over: one install's word
 		}
-		o := TrainerOffer{NpcID: k.npc, Profession: k.prof, Recipe: k.rec, Reporters: int32(len(a.installs))}
-		if v, ok := pick(a.cost, false, func(x, y int64) bool { return x < y }); ok {
-			o.CostCopper = ptr(v)
+		for npc, a := range trainers {
+			o := TrainerOffer{NpcID: npc, Profession: k.prof, Recipe: k.rec, SpellID: k.spell, Reporters: int32(len(a.installs)), ProfessionReporters: int32(len(pa.installs))}
+			if v, ok := pick(a.cost, false, func(x, y int64) bool { return x < y }); ok {
+				o.CostCopper = ptr(v)
+			} else if v, ok := pick(pa.cost, false, func(x, y int64) bool { return x < y }); ok {
+				o.CostCopper = ptr(v)
+			}
+			if v, ok := pick(a.rank, false, lessI16); ok {
+				o.RequiredSkill = ptr(v)
+			} else if v, ok := pick(pa.rank, false, lessI16); ok {
+				o.RequiredSkill = ptr(v)
+			}
+			out = append(out, o)
 		}
-		if v, ok := pick(a.rank, false, lessI16); ok {
-			o.RequiredSkill = ptr(v)
-		}
-		out = append(out, o)
 	}
 	slices.SortFunc(out, func(a, b TrainerOffer) int {
 		if a.NpcID != b.NpcID {
@@ -117,7 +207,10 @@ func BuildTrainerOffers(c Corpus) []TrainerOffer {
 		if a.Profession != b.Profession {
 			return cmpStr(a.Profession, b.Profession)
 		}
-		return cmpStr(a.Recipe, b.Recipe)
+		if a.Recipe != b.Recipe {
+			return cmpStr(a.Recipe, b.Recipe)
+		}
+		return int(a.SpellID - b.SpellID)
 	})
 	return out
 }

@@ -17,12 +17,12 @@ func TestBuildTrainerOffersCorroboration(t *testing.T) {
 	c := Corpus{Trainers: []TrainerRecord{
 		{InstallID: "a", TrainerNpcID: 7, Profession: "First Aid", Recipe: "Silk Bandage", RequiredRank: i32(150), CostCopper: i64(5000)},
 		{InstallID: "b", TrainerNpcID: 7, Profession: "First Aid", Recipe: "Silk Bandage", RequiredRank: i32(150), CostCopper: i64(5000)},
-		{InstallID: "a", TrainerNpcID: 7, Profession: "First Aid", Recipe: "Linen Bandage", CostCopper: i64(100)}, // one install: dropped
+		{InstallID: "a", TrainerNpcID: 7, Profession: "First Aid", Recipe: "Linen Bandage", CostCopper: i64(100)}, // one install, no other trainer: dropped
 		{InstallID: "a", TrainerNpcID: 8, Profession: "Cooking", Recipe: "Roast", CostCopper: i64(10)},
 		{InstallID: "b", TrainerNpcID: 8, Profession: "Cooking", Recipe: "Roast", CostCopper: i64(20)}, // two costs, no agreement: null
 		{InstallID: "", TrainerNpcID: 9, Profession: "Cooking", Recipe: "X"},
 	}}
-	got := BuildTrainerOffers(c)
+	got := BuildTrainerOffers(c, nil)
 	if len(got) != 2 {
 		t.Fatalf("got %+v", got)
 	}
@@ -31,6 +31,54 @@ func TestBuildTrainerOffersCorroboration(t *testing.T) {
 	}
 	if got[1].CostCopper != nil || got[1].RequiredSkill != nil {
 		t.Errorf("disagreeing cost must be null: %+v", got[1])
+	}
+}
+
+func trainerLookup() *TrainerLookup {
+	return &TrainerLookup{
+		SkillLines: map[int32]string{129: "First Aid", 164: "Blacksmithing"},
+		Recipes: map[int32]TrainerRecipe{
+			3275: {"First Aid", "Linen Bandage"}, 3276: {"First Aid", "Heavy Linen Bandage"}, 2662: {"Blacksmithing", "Copper Bracers"},
+		},
+		ByName: map[string][]int32{"First Aid\x00Linen Bandage": {3275}, "First Aid\x00Heavy Linen Bandage": {3276}, "Blacksmithing\x00Copper Bracers": {2662}},
+	}
+}
+
+// A recipe one install saw at each of two trainers is a corroborated trainer recipe: both
+// trainers keep it, each with its own reporters, and a price the two installs agree on.
+func TestBuildTrainerOffersProfessionCorroboration(t *testing.T) {
+	c := Corpus{Trainers: []TrainerRecord{
+		{InstallID: "a", TrainerNpcID: 7, Profession: "First Aid", Recipe: "Linen Bandage", RequiredRank: i32(1), CostCopper: i64(90)},
+		{InstallID: "b", TrainerNpcID: 8, Profession: "First Aid", Recipe: "Linen Bandage", RequiredRank: i32(1), CostCopper: i64(90)},
+		{InstallID: "a", TrainerNpcID: 7, Profession: "First Aid", Recipe: "Heavy Linen Bandage", CostCopper: i64(100)}, // only one trainer, one install: dropped
+	}}
+	got := BuildTrainerOffers(c, trainerLookup())
+	if len(got) != 2 {
+		t.Fatalf("got %+v", got)
+	}
+	for i, npc := range []int32{7, 8} {
+		o := got[i]
+		if o.NpcID != npc || o.SpellID != 3275 || o.Reporters != 1 || o.ProfessionReporters != 2 || *o.CostCopper != 90 || *o.RequiredSkill != 1 {
+			t.Errorf("offer %d: %+v", i, o)
+		}
+	}
+}
+
+// A French install's records are read by skill line and spell id; a French recipe name with
+// no spell id, and a profession in no known language, are dropped.
+func TestBuildTrainerOffersAnyLanguage(t *testing.T) {
+	c := Corpus{Trainers: []TrainerRecord{
+		{InstallID: "fr", TrainerNpcID: 9, Profession: "Forge", SkillLineID: 164, Recipe: "Bracelets en cuivre", SpellID: 2662},
+		{InstallID: "en", TrainerNpcID: 9, Profession: "Blacksmithing", Recipe: "Copper Bracers"},
+		{InstallID: "fr", TrainerNpcID: 9, Profession: "Forge", SkillLineID: 164, Recipe: "Epée courte en cuivre"},
+		{InstallID: "fr2", TrainerNpcID: 9, Profession: "Forge", SkillLineID: 164, Recipe: "Epée courte en cuivre"},
+		{InstallID: "ru", TrainerNpcID: 9, Profession: "Кулинария", Recipe: "X"},
+		{InstallID: "ru2", TrainerNpcID: 9, Profession: "Кулинария", Recipe: "X"},
+		{InstallID: "x", TrainerNpcID: 9, Profession: "Blacksmithing", Recipe: "Copper Bracers", SpellID: 3275}, // a spell of another profession: the name decides
+	}}
+	got := BuildTrainerOffers(c, trainerLookup())
+	if len(got) != 1 || got[0].Profession != "Blacksmithing" || got[0].Recipe != "Copper Bracers" || got[0].SpellID != 2662 || got[0].Reporters != 3 {
+		t.Fatalf("got %+v", got)
 	}
 }
 

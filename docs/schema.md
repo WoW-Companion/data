@@ -64,7 +64,7 @@ One row per client creature plus one per loot_sources creature the client lacks 
 | `zone_id` | `int32` | yes | Everloot located_in | UiMap id of the zone Everloot observed the creature in (most installs, lowest id on a tie); null when Everloot places it nowhere. |
 | `zone_name` | `string` | yes | UiMap | Name of that UiMap; null with zone_id or when UiMap has no named row. |
 | `zone_source` | `string` | yes | table | "everloot located_in" when zone_id is set; null otherwise. |
-| `name_source` | `string` | yes | Everloot | "everloot sourceName" on a creature the client tables lack, named by Everloot's drop rows; null on a client row. |
+| `name_source` | `string` | yes | Everloot | "everloot sourceName" on a creature the client tables lack, named by Everloot's drop rows; "everloot npc page" when only Everloot's NPC page tool (three installs agreeing) names it, as for profession trainers; null on a client row. |
 
 ## talent_trees
 
@@ -361,34 +361,35 @@ Items (Patterns, Plans, Recipes, Formulae, Schematics, Manuals) whose use spell 
 
 ## trainers
 
-One row per trainer and profession that at least two installs saw teaching a recipe, sorted by npc. Zone is Everloot's located_in zone for the creature; position and faction are null: a trainer window carries neither. Source: Everloot trainer_seen records (CC BY-SA 4.0), UiMap. Data from Everloot (https://everloot.app), CC BY-SA 4.0.. File: `trainers.parquet`.
+One row per trainer and profession with a corroborated recipe in trainer_spells, sorted by npc. Name, zone and position come from Everloot's NPC page (a name or pin needs three installs agreeing) and the located_in zone for the creature; faction is null: no allowed source gives it. Source: Everloot trainer_seen records (CC BY-SA 4.0), UiMap. Data from Everloot (https://everloot.app), CC BY-SA 4.0.. File: `trainers.parquet`.
 
 | Column | Type | Null | Source | Meaning |
 | --- | --- | --- | --- | --- |
 | `npc_id` | `int32` | no | table | Trainer creature id. |
-| `name` | `string` | yes | npcs | Creature name when npcs holds the id; null otherwise. |
+| `name` | `string` | yes | npcs | Creature name when npcs holds the id (the client, the drop rows or Everloot's NPC page); null when none names it. |
 | `profession` | `string` | no | table | Profession the trainer teaches. |
-| `zone_id` | `int32` | yes | Everloot located_in | UiMap id of the zone; null when Everloot places the creature nowhere. |
+| `zone_id` | `int32` | yes | Everloot located_in, NPC page | UiMap id of the zone: Everloot's located_in zone, else the map of its agreed pin; null when Everloot places the creature nowhere. |
 | `zone_name` | `string` | yes | UiMap | Name of that UiMap. |
-| `x` | `float64` | yes | none | Always null: no allowed source gives a trainer position. |
-| `y` | `float64` | yes | none | Always null. |
+| `x` | `float64` | yes | Everloot NPC page | Position across the zone map in percent, from the creature's agreed pin (most installs agreeing) when it is on zone_id's map; null otherwise. |
+| `y` | `float64` | yes | Everloot NPC page | Position down the zone map in percent; null with x. |
 | `faction` | `string` | yes | none | Always null: no allowed source gives it. |
 | `recipes` | `int32` | no | derived | Corroborated recipes the trainer offers (rows in trainer_spells). |
-| `reporters` | `int32` | no | table | Most installs that agreed on one of its offers. |
+| `reporters` | `int32` | no | table | Most installs that saw it offer one recipe. |
 
 ## trainer_spells
 
-One row per recipe a trainer teaches that at least two distinct installs saw. Source: Everloot trainer_seen records (CC BY-SA 4.0), UiMap. Data from Everloot (https://everloot.app), CC BY-SA 4.0.. File: `trainer_spells.parquet`.
+One row per recipe a trainer teaches that is corroborated: at least two distinct installs saw this trainer offer it, or one install did and at least two installs saw trainers of the profession offer it (reporters and profession_reporters say which). Installs in any language count: a record is read by the client's skill line and spell ids when it carries them, else by its English profession and recipe name. Source: Everloot trainer_seen records (CC BY-SA 4.0), UiMap. Data from Everloot (https://everloot.app), CC BY-SA 4.0.. File: `trainer_spells.parquet`.
 
 | Column | Type | Null | Source | Meaning |
 | --- | --- | --- | --- | --- |
 | `npc_id` | `int32` | no | table | Trainer creature id. |
-| `spell_id` | `int32` | yes | recipes | recipes.spell_id when exactly one recipe of that profession carries the offered name; null otherwise (the window names the recipe, not the spell). |
-| `recipe_name` | `string` | no | table | Recipe name as the install saw it. |
+| `spell_id` | `int32` | yes | recipes | The offer's spell id when the record carries one that is a recipe of that profession, else recipes.spell_id when exactly one recipe of that profession carries the offered English name; null otherwise. |
+| `recipe_name` | `string` | no | table | The recipe's English name from the client when spell_id is set, else the name as the install saw it. |
 | `profession` | `string` | no | table | Profession of the offer. |
-| `cost_copper` | `int64` | yes | table | Training cost in copper; null unless two installs agree. |
-| `required_skill` | `int16` | yes | table | Skill rank the trainer requires; null unless two installs agree. |
-| `reporters` | `int32` | no | table | Distinct installs that saw the offer. |
+| `cost_copper` | `int64` | yes | table | Training cost in copper; null unless two installs agree (at this trainer, else across the profession's trainers). |
+| `required_skill` | `int16` | yes | table | Skill rank the trainer requires; null unless two installs agree (at this trainer, else across the profession's trainers). |
+| `reporters` | `int32` | no | table | Distinct installs that saw this trainer offer the recipe. |
+| `profession_reporters` | `int32` | no | derived | Distinct installs that saw any trainer of the profession offer the recipe; at least 2 on every row. |
 
 ## gathering_nodes
 
