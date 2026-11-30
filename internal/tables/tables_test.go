@@ -486,6 +486,17 @@ func TestAddEverlootNpcs(t *testing.T) {
 	}
 }
 
+func TestAddNpcPages(t *testing.T) {
+	npcs := []Npc{{ID: 5, Name: "Client"}}
+	got := AddNpcPages(npcs, map[int32]string{5: "Other", 4605: "Basil Frye", 8: ""})
+	if len(got) != 2 || got[0].Name != "Client" || got[0].NameSource != nil {
+		t.Fatalf("client row kept, empty name left out: %+v", got)
+	}
+	if n := got[1]; n.ID != 4605 || n.Name != "Basil Frye" || *n.NameSource != NameSourceEverlootPage || n.Classification != nil {
+		t.Errorf("page row has a name and nothing else: %+v", n)
+	}
+}
+
 func TestBuildItemSets(t *testing.T) {
 	got := BuildItemSets([]Row{
 		{"ID": "41", "Name_lang": "B Set", "ItemID_0": "9", "ItemID_1": "0", "ItemID_2": "9"},

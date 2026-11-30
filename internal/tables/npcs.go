@@ -31,6 +31,9 @@ type Npc struct {
 // NameSourceEverloot is the name_source of a name taken from Everloot's drop rows.
 const NameSourceEverloot = "everloot sourceName"
 
+// NameSourceEverlootPage is the name_source of a name taken from Everloot's NPC page tool.
+const NameSourceEverlootPage = "everloot npc page"
+
 // ZoneSourceEverloot is the zone_source of a zone taken from Everloot's located_in relation.
 const ZoneSourceEverloot = "everloot located_in"
 
@@ -107,6 +110,25 @@ func AddEverlootNpcs(npcs []Npc, loot []everloot.LootSource, names map[int32]str
 		}
 		have[l.SourceID] = true
 		npcs = append(npcs, Npc{ID: l.SourceID, Name: name, NameSource: &src})
+	}
+	slices.SortStableFunc(npcs, func(a, b Npc) int { return int(a.ID) - int(b.ID) })
+	return npcs
+}
+
+// AddNpcPages adds a row, with id and name only, for every creature the NPC page names that
+// npcs lacks. A creature the client or the drop rows already name keeps that name. Rows
+// stay sorted by id.
+func AddNpcPages(npcs []Npc, pages map[int32]string) []Npc {
+	have := map[int32]bool{}
+	for _, n := range npcs {
+		have[n.ID] = true
+	}
+	src := NameSourceEverlootPage
+	for id, name := range pages {
+		if have[id] || name == "" {
+			continue
+		}
+		npcs = append(npcs, Npc{ID: id, Name: name, NameSource: &src})
 	}
 	slices.SortStableFunc(npcs, func(a, b Npc) int { return int(a.ID) - int(b.ID) })
 	return npcs

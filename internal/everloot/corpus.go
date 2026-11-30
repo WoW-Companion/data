@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"slices"
 	"time"
+
+	"github.com/WoW-Companion/data/internal/httpget"
 )
 
 // Corpus kinds and routes read for observed quests and vendor offers.
@@ -141,7 +143,7 @@ func FetchCorpusWith(baseURL, cacheDir, retrieved, build string, ex *Export) (Co
 	}
 	c := Corpus{Retrieved: retrieved, Build: build}
 	client := newGetter()
-	kinds := []string{KindQuestRec, KindVendorRec, KindEncounterRec, KindEntranceRec, KindTrainerRec}
+	kinds := []string{KindTrainerRec, KindQuestRec, KindVendorRec, KindEncounterRec, KindEntranceRec}
 	if FetchLoot || apiKey() != "" { // with a key the 50 loot pages fit the hourly limit
 		kinds = append(kinds, KindLootRec)
 	}
@@ -161,26 +163,14 @@ func FetchCorpusWith(baseURL, cacheDir, retrieved, build string, ex *Export) (Co
 			break
 		}
 		c.Origin = OriginAPI
-		u := fmt.Sprintf("%s%s?kinds=%s&offset=0&limit=%d", baseURL, CorpusPath, kind, pageLen())
-		for u != "" {
-			time.Sleep(Delay)
-			body, err := client.Get(u)
-			if err != nil {
+		kp, err := fetchKind(client, baseURL, cacheDir, kind)
+		if err != nil {
+			return c, err
+		}
+		c.DataAsOf, c.Attribution = kp.DataAsOf, kp.Attribution
+		for _, raw := range kp.Records {
+			if err := c.add(kind, raw); err != nil {
 				return c, err
-			}
-			var p corpusPage
-			if err := json.Unmarshal(body, &p); err != nil {
-				return c, fmt.Errorf("everloot corpus %s: %w", kind, err)
-			}
-			c.DataAsOf, c.Attribution = p.DataAsOf, p.Attribution
-			for _, raw := range p.Records {
-				if err := c.add(kind, raw); err != nil {
-					return c, err
-				}
-			}
-			u = ""
-			if p.Next != nil {
-				u = *p.Next
 			}
 		}
 	}
@@ -203,7 +193,61 @@ func FetchCorpusWith(baseURL, cacheDir, retrieved, build string, ex *Export) (Co
 		return c, err
 	}
 	b, _ := json.MarshalIndent(c, "", " ")
-	return c, os.WriteFile(path, append(b, '\n'), 0o644)
+	if err := os.WriteFile(path, append(b, '\n'), 0o644); err != nil {
+		return c, err
+	}
+	for _, kind := range kinds {
+		os.Remove(kindPartPath(cacheDir, kind))
+	}
+	return c, nil
+}
+
+// kindPart is the records of one corpus kind, kept while the corpus is incomplete so that a
+// fetch stopped by a rate limit resumes without asking for them again.
+type kindPart struct {
+	DataAsOf    string            `json:"dataAsOf"`
+	Attribution Attribution       `json:"attribution"`
+	Records     []json.RawMessage `json:"records"`
+}
+
+func kindPartPath(cacheDir, kind string) string {
+	return filepath.Join(cacheDir, "corpus-"+kind+".part.json")
+}
+
+// fetchKind pages every record of one kind from the API, or reads them from the part file
+// an earlier stopped fetch left. A part file is written only for a kind read to its last page.
+func fetchKind(client *httpget.Getter, baseURL, cacheDir, kind string) (kindPart, error) {
+	var kp kindPart
+	pp := kindPartPath(cacheDir, kind)
+	if b, err := os.ReadFile(pp); err == nil {
+		if json.Unmarshal(b, &kp) == nil && kp.DataAsOf != "" {
+			return kp, nil
+		}
+		kp = kindPart{}
+	}
+	u := fmt.Sprintf("%s%s?kinds=%s&offset=0&limit=%d", baseURL, CorpusPath, kind, pageLen())
+	for u != "" {
+		time.Sleep(Delay)
+		body, err := client.Get(u)
+		if err != nil {
+			return kp, err
+		}
+		var p corpusPage
+		if err := json.Unmarshal(body, &p); err != nil {
+			return kp, fmt.Errorf("everloot corpus %s: %w", kind, err)
+		}
+		kp.DataAsOf, kp.Attribution = p.DataAsOf, p.Attribution
+		kp.Records = append(kp.Records, p.Records...)
+		u = ""
+		if p.Next != nil {
+			u = *p.Next
+		}
+	}
+	if err := os.MkdirAll(cacheDir, 0o755); err != nil {
+		return kp, err
+	}
+	b, _ := json.Marshal(kp)
+	return kp, os.WriteFile(pp, b, 0o644)
 }
 
 // add decodes one record of the kind asked for; a record of another kind is skipped.

@@ -32,6 +32,30 @@ type TrainerSpell struct {
 	CostCopper    *int64 `parquet:"cost_copper,optional"`
 	RequiredSkill *int16 `parquet:"required_skill,optional"`
 	Reporters     int32  `parquet:"reporters"`
+	// ProfessionReporters is the installs that saw any trainer of the profession offer the
+	// recipe; at least two for every row, whatever Reporters says.
+	ProfessionReporters int32 `parquet:"profession_reporters"`
+}
+
+// TrainerLookup lets Everloot's trainer records be read in the client's terms: the profession
+// skill lines (by id) and the recipes (by spell id and by English name) of the build.
+func TrainerLookup(recipes []Recipe, professions []string) *everloot.TrainerLookup {
+	l := &everloot.TrainerLookup{SkillLines: map[int32]string{}, Recipes: map[int32]everloot.TrainerRecipe{}, ByName: map[string][]int32{}}
+	for _, r := range recipes {
+		if len(professions) > 0 && !slices.Contains(professions, r.SkillLineName) {
+			continue
+		}
+		l.SkillLines[r.SkillLineID] = r.SkillLineName
+		if r.Name == nil {
+			continue
+		}
+		l.Recipes[r.SpellID] = everloot.TrainerRecipe{Profession: r.SkillLineName, Name: *r.Name}
+		k := r.SkillLineName + "\x00" + *r.Name
+		if !slices.Contains(l.ByName[k], r.SpellID) {
+			l.ByName[k] = append(l.ByName[k], r.SpellID)
+		}
+	}
+	return l
 }
 
 func uiNames(uiMaps []Row) map[int32]string {
@@ -47,7 +71,7 @@ func uiNames(uiMaps []Row) map[int32]string {
 // BuildTrainers makes trainer_spells and trainers from corroborated offers. A recipe name
 // links to a spell when exactly one recipe of the offer's profession carries it. A trainer's
 // zone is Everloot's located_in zone for the creature; its name comes from npcs.
-func BuildTrainers(offers []everloot.TrainerOffer, recipes []Recipe, npcs []Npc, zones map[int32]everloot.NpcZone, uiMaps []Row, professions []string) ([]Trainer, []TrainerSpell) {
+func BuildTrainers(offers []everloot.TrainerOffer, recipes []Recipe, npcs []Npc, zones map[int32]everloot.NpcZone, uiMaps []Row, professions []string, pages everloot.NpcPages) ([]Trainer, []TrainerSpell) {
 	type pn struct{ prof, name string }
 	bySpell := map[pn][]int32{}
 	for _, r := range recipes {
@@ -73,8 +97,14 @@ func BuildTrainers(offers []everloot.TrainerOffer, recipes []Recipe, npcs []Npc,
 		if len(professions) > 0 && !slices.Contains(professions, o.Profession) {
 			continue // a profession named in an install's own language
 		}
-		ts := TrainerSpell{NpcID: o.NpcID, Recipe: o.Recipe, Profession: o.Profession, CostCopper: o.CostCopper, RequiredSkill: o.RequiredSkill, Reporters: o.Reporters}
-		if ids := bySpell[pn{o.Profession, o.Recipe}]; len(ids) == 1 {
+		ts := TrainerSpell{NpcID: o.NpcID, Recipe: o.Recipe, Profession: o.Profession, CostCopper: o.CostCopper, RequiredSkill: o.RequiredSkill, Reporters: o.Reporters, ProfessionReporters: o.ProfessionReporters}
+		if ts.ProfessionReporters == 0 {
+			ts.ProfessionReporters = o.Reporters
+		}
+		if o.SpellID > 0 {
+			id := o.SpellID
+			ts.SpellID = &id
+		} else if ids := bySpell[pn{o.Profession, o.Recipe}]; len(ids) == 1 {
 			ts.SpellID = &ids[0]
 		}
 		spells = append(spells, ts)
@@ -86,7 +116,19 @@ func BuildTrainers(offers []everloot.TrainerOffer, recipes []Recipe, npcs []Npc,
 			}
 			if z, ok := zones[o.NpcID]; ok {
 				t.ZoneID = &z.ZoneID
-				if n, ok := ui[z.ZoneID]; ok {
+			}
+			if pin, ok := pages.Place(o.NpcID); ok {
+				// the agreed pin places a trainer Everloot's located_in relation does not,
+				// and gives the position where it is on the same map
+				if t.ZoneID == nil {
+					t.ZoneID = &pin.MapID
+				}
+				if *t.ZoneID == pin.MapID {
+					t.X, t.Y = &pin.X, &pin.Y
+				}
+			}
+			if t.ZoneID != nil {
+				if n, ok := ui[*t.ZoneID]; ok {
 					t.ZoneName = &n
 				}
 			}

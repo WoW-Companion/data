@@ -45,6 +45,10 @@ func FetchAll(baseURL, bulkBase, cacheDir, retrieved, build string) (Snapshot, C
 		cor = Corpus{}
 	}
 	st = append(st, Status{"corpus (quests, vendors, encounters, entrances, trainers)", err})
+	if ids := TrainerNpcIDs(cor); len(ids) > 0 {
+		_, err := FetchNpcPages(baseURL, cacheDir, retrieved, ids)
+		st = append(st, Status{"trainer names and places (" + filepath.Join(cacheDir, NpcPagesFile) + ")", err})
+	}
 	de, err := FetchDisenchant(baseURL, cacheDir, retrieved)
 	if err != nil {
 		de = Disenchant{}
