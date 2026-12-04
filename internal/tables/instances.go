@@ -23,10 +23,14 @@ type Instance struct {
 	// reserved: no Everloot record carries an instance level).
 	LevelSource *string `parquet:"level_source,optional,dict"`
 	// EntranceZoneID and EntranceZoneName are the open-world UiMap the entrance stands on;
-	// EntranceZoneSource is observed (Everloot) or curated.
+	// EntranceZoneSource is client, curated, or observed-unverified (an Everloot guess).
 	EntranceZoneID     *int32  `parquet:"entrance_zone_id,optional"`
 	EntranceZoneName   *string `parquet:"entrance_zone_name,optional,dict"`
 	EntranceZoneSource *string `parquet:"entrance_zone_source,optional,dict"`
+	// EntranceZoneX and EntranceZoneY are the entrance as percent of that zone's map, 0 at
+	// the left and top edge (the coordinates a player reads), when known.
+	EntranceZoneX *float32 `parquet:"entrance_zone_x,optional"`
+	EntranceZoneY *float32 `parquet:"entrance_zone_y,optional"`
 }
 
 // InstanceBoss is one row of the instance_bosses table: a client dungeon encounter.
@@ -45,7 +49,7 @@ type InstanceBoss struct {
 
 // InstanceInput is the client tables the instance builders read.
 type InstanceInput struct {
-	Maps, Encounters, MapDifficulties, ContentTuning []Row
+	Maps, Encounters, MapDifficulties, ContentTuning, LFGDungeons []Row
 }
 
 const (
@@ -97,6 +101,7 @@ func BuildInstances(in InstanceInput) []Instance {
 			levels[m] = [2]int{lo, hi}
 		}
 	}
+	lfg := lfgLevels(in, tuning)
 	out := []Instance{}
 	for _, r := range in.Maps {
 		kind, name := instanceTypeOf(r), r["MapName_lang"]
@@ -111,7 +116,11 @@ func BuildInstances(in InstanceInput) []Instance {
 				inst.EntranceX, inst.EntranceY = &x, &y
 			}
 		}
-		if l, ok := levels[id]; ok {
+		l, ok := levels[id]
+		if !ok {
+			l, ok = lfg[id]
+		}
+		if ok {
 			inst.MinLevel, inst.MaxLevel = optPositive(l[0]), optPositive(l[1])
 			if inst.MinLevel != nil && inst.MaxLevel != nil {
 				inst.LevelSource = to(LevelClient)
@@ -120,6 +129,43 @@ func BuildInstances(in InstanceInput) []Instance {
 		out = append(out, inst)
 	}
 	slices.SortFunc(out, func(a, b Instance) int { return int(a.MapID - b.MapID) })
+	return out
+}
+
+// lfgLevels reads the level pair of each LFGDungeons row through its ContentTuning row
+// (LfgMinLevel, LfgMaxLevel, both non-zero), keyed by map id. A row names its map by MapID
+// when that is set, else by an exact (case-insensitive) match of its name to a dungeon or
+// raid map's name; a map that two rows name with different pairs gets none. The tuning's
+// squish values are not levels and are not read.
+func lfgLevels(in InstanceInput, tuning map[int]Row) map[int][2]int {
+	byName := map[string]int{}
+	for _, r := range in.Maps {
+		if instanceTypeOf(r) != "" && !isPlaceholderMap(r["MapName_lang"]) {
+			byName[strings.ToLower(r["MapName_lang"])] = r.int("ID", 0)
+		}
+	}
+	out, clash := map[int][2]int{}, map[int]bool{}
+	for _, d := range in.LFGDungeons {
+		t := tuning[d.int("ContentTuningID", 0)]
+		lo, hi := t.int("LfgMinLevel", 0), t.int("LfgMaxLevel", 0)
+		m := d.int("MapID", 0)
+		if m <= 0 {
+			var ok bool
+			if m, ok = byName[strings.ToLower(d["Name_lang"])]; !ok {
+				continue
+			}
+		}
+		if lo <= 0 || hi <= 0 || lo > hi {
+			continue
+		}
+		if prev, seen := out[m]; seen && prev != [2]int{lo, hi} {
+			clash[m] = true
+		}
+		out[m] = [2]int{lo, hi}
+	}
+	for m := range clash {
+		delete(out, m)
+	}
 	return out
 }
 

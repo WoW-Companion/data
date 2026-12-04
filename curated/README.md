@@ -36,8 +36,15 @@ classic dungeons and raids, one flow map per `Map.ID`, with a `source` on every 
 advisor default, not authoritative. `make dataset` checks every row against `instances` (the map
 exists and carries that name) and `UiMap` (the zone id carries that name), and fails on a
 mismatch. The build fills `instances.min_level` and `max_level` from it only where the client's
-content tuning holds none (`level_source` says which), and uses the entrance zone unless
-Everloot's corroborated observation names one (`entrance_zone_source`). Maps without a row
+content tuning holds none (`level_source` says which). The entrance zone is the client's own
+(the map's entrance position placed on a zone map, `entrance_zone_source` client) where the
+client has one; the curated zone is used where it has none (curated), and an Everloot observation
+only where neither does (observed-unverified, listed in the build log). A curated zone also breaks
+a tie when the client's overlapping zone rectangles both contain the entrance position. Optional
+`x` and `y` (percent of the zone map) give a curated entrance a position; The Drowned City's
+comes from the Operator's reading of public guides because the client holds no entrance for it.
+The build fails when The Drowned City, Shadowfang Keep, The Deadmines or Scarlet Monastery has
+only an observed entrance, or The Drowned City's is not on Stranglethorn Vale. Maps without a row
 (cities, scenarios, season-specific maps) keep null levels.
 
 ## professions.yaml

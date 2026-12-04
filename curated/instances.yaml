@@ -31,3 +31,4 @@ instances:
   - {map: 509, name: "Ruins of Ahn'Qiraj", min: 60, max: 60, zone_id: 1451, zone: "Silithus", source: "long-established classic range (community convention)"}
   - {map: 531, name: "Ahn'Qiraj Temple", min: 60, max: 60, zone_id: 1451, zone: "Silithus", source: "long-established classic range (community convention)"}
   - {map: 533, name: "Naxxramas", min: 60, max: 60, zone_id: 1423, zone: "Eastern Plaguelands", source: "long-established classic range (community convention)"}
+  - {map: 2970, name: "The Drowned City", min: 35, max: 42, zone_id: 1434, zone: "Stranglethorn Vale", x: 21.5, y: 27, source: "Operator, 2026-12-04, from public guides: the Vile Reef off western Stranglethorn Vale (about 21-22, 26-28); the client holds no entrance for it"}

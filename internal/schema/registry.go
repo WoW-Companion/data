@@ -180,7 +180,7 @@ var Tables = []Table{
 		{"min_level", "curated", "Level needed to learn each skill, aligned with skills (Polearms 20, the rest 1)."},
 		{"source", "curated", "Where the row comes from."},
 	}},
-	{"instances", tables.Instance{}, wago + "Map, MapDifficulty, ContentTuning, UiMap; curated instances.yaml (advisor defaults); Everloot instance_entrance records (CC BY-SA 4.0)", "One row per dungeon or raid map. Level range: the client's content tuning where it holds one, else the curated typical range (an advisor default, not authoritative). Entrance zone: Everloot's observed zone where at least two installs agree and none differ, else the curated one.", []Col{
+	{"instances", tables.Instance{}, wago + "Map, MapDifficulty, ContentTuning, LFGDungeons, UiMap, UiMapAssignment; curated instances.yaml (advisor defaults); Everloot instance_entrance records (CC BY-SA 4.0)", "One row per dungeon or raid map. Level range: the client's (content tuning, or the dungeon's LFGDungeons row through its content tuning) where it holds one, else the curated typical range (an advisor default, not authoritative). Entrance zone: the client's own entrance position placed on its zone map, else the curated one, else Everloot's observed zone (observed-unverified: a guess, listed in the build log).", []Col{
 		{"map_id", "", "Map id."},
 		{"name", "", "Map name."},
 		{"instance_type", "", "dungeon or raid, as the client types the map."},
@@ -188,12 +188,14 @@ var Tables = []Table{
 		{"entrance_map_id", "", "Map of the entrance (CorpseMapID); null when none."},
 		{"entrance_x", "", "Entrance position x; null when none."},
 		{"entrance_y", "", "Entrance position y; null when none."},
-		{"min_level", "ContentTuning, curated", "Recommended minimum level: the client's LFG level, else the curated typical range; null when neither has one."},
+		{"min_level", "ContentTuning, curated", "Recommended minimum level: the client's LFG level (ContentTuning LfgMinLevel), else the curated typical range; null when neither has one."},
 		{"max_level", "ContentTuning, curated", "Recommended maximum level: the client's LFG level, else the curated typical range; null when neither has one."},
 		{"level_source", "derived", "Where min_level and max_level came from: client or curated (observed is reserved: no Everloot record carries an instance level); null with no range."},
-		{"entrance_zone_id", "curated, Everloot", "UiMap id of the open-world zone the entrance stands in; null when unknown."},
+		{"entrance_zone_id", "Map, UiMapAssignment, curated, Everloot", "UiMap id of the open-world zone the entrance stands in; null when unknown."},
 		{"entrance_zone_name", "UiMap", "Name of that zone (UiMap Name_lang); null when unknown."},
-		{"entrance_zone_source", "derived", "observed (Everloot, at least two installs agreeing) or curated; null when unknown."},
+		{"entrance_zone_source", "derived", "client (the entrance position on a zone map), curated, or observed-unverified (an Everloot observation nothing else confirms: where players were seen, not where the door is); null when unknown."},
+		{"entrance_zone_x", "Map, UiMapAssignment, curated", "Entrance position as percent of the zone map's width, 0 at the west edge; null when unknown."},
+		{"entrance_zone_y", "Map, UiMapAssignment, curated", "Entrance position as percent of the zone map's height, 0 at the north edge; null when unknown."},
 	}},
 	{"instance_bosses", tables.InstanceBoss{}, wago + "DungeonEncounter; npcs", "One row per dungeon encounter of an instance.", []Col{
 		{"map_id", "", "instances.map_id."},
