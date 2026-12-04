@@ -129,7 +129,7 @@ func LoadCache(dir string) (Cached, error) {
 	c.WeaponSkills = BuildWeaponSkills(WeaponSkillInput{SkillLines: rows["SkillLine"], SkillClasses: rows["SkillRaceClassInfo"], Classes: rows["ChrClasses"]})
 	iin := InstanceInput{
 		Maps: rows["Map"], Encounters: rows["DungeonEncounter"], MapDifficulties: rows["MapDifficulty"],
-		ContentTuning: rows["ContentTuning"],
+		ContentTuning: rows["ContentTuning"], LFGDungeons: rows["LFGDungeons"],
 	}
 	c.Instances = BuildInstances(iin)
 	instMaps := map[int32]bool{}
@@ -360,7 +360,15 @@ func BuildDatasetFrom(cacheBuildDir, everlootFile, talentsDir, instancesFile, pr
 	if err != nil {
 		return manifest.Manifest{}, err
 	}
-	if err := ApplyInstanceData(c.Instances, curated, c.UiMaps, everloot.BuildEntranceZones(corpus)); err != nil {
+	hint := map[int32]int32{}
+	for _, r := range curated.Rows {
+		hint[r.MapID] = r.ZoneID
+	}
+	ApplyClientEntrances(c.Instances, c.MapBounds, hint)
+	if err := ApplyInstanceData(c.Instances, curated, c.UiMaps, c.MapBounds, everloot.BuildEntranceZones(corpus)); err != nil {
+		return manifest.Manifest{}, err
+	}
+	if err := CheckInstanceEntrances(c.Prov.Build, c.Instances); err != nil {
 		return manifest.Manifest{}, err
 	}
 	corroborated := ApplyEncounterObs(c.InstanceBosses, everloot.BuildEncounterObs(corpus))

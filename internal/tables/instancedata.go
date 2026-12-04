@@ -14,7 +14,6 @@ import (
 const (
 	LevelClient   = "client"
 	LevelCurated  = "curated"
-	ZoneObserved  = "observed"
 	ZoneCurated   = "curated"
 	ReasonCat     = "category"
 	ReasonZone    = "zone"
@@ -32,6 +31,8 @@ type CuratedInstance struct {
 	ZoneID   int32
 	Zone     string
 	Source   string
+	// X and Y are the entrance as percent of the zone map; both zero means not given.
+	X, Y float64
 }
 
 // CuratedInstances is the parsed curated/instances.yaml.
@@ -94,6 +95,16 @@ func ParseCuratedInstances(file, text string) (CuratedInstances, error) {
 				r.Max = n
 			case "zone_id":
 				r.ZoneID = int32(n)
+			case "x", "y":
+				f, err := strconv.ParseFloat(v, 64)
+				if err != nil || f < 0 || f > 100 {
+					return c, fail("%s %q is not a percent", k, v)
+				}
+				if k == "x" {
+					r.X = f
+				} else {
+					r.Y = f
+				}
 			case "name":
 				r.Name = unquote(v)
 			case "zone":
@@ -125,12 +136,14 @@ func LoadCuratedInstances(path string) (CuratedInstances, error) {
 }
 
 // ApplyInstanceData fills level ranges and entrance zones the client lacks. Levels: the
-// client's content tuning range stays; otherwise the curated range. Entrance zone: an
-// Everloot-observed zone (corroborated, see everloot.BuildEntranceZones) wins over the
-// curated one, and its name is the UiMap table's. A curated row must name an instance in
+// client's range stays; otherwise the curated range. Entrance zone: the client's own
+// (ApplyClientEntrances, already set) stays; otherwise the curated one, whose optional x and
+// y percent also fill the position when the zone's bounds are known; otherwise an
+// Everloot-observed zone (corroborated, see everloot.BuildEntranceZones), marked
+// observed-unverified, with the UiMap table's name. A curated row must name an instance in
 // instances, carry that instance's name, have min <= max, name a UiMap with the given name,
 // and its file must mark itself an advisor default; any problem is an error.
-func ApplyInstanceData(instances []Instance, cur CuratedInstances, uiMaps []Row, observed map[int32]everloot.EntranceZone) error {
+func ApplyInstanceData(instances []Instance, cur CuratedInstances, uiMaps []Row, bounds []MapBounds, observed map[int32]everloot.EntranceZone) error {
 	zoneName := map[int32]string{}
 	for _, m := range uiMaps {
 		if n := m["Name_lang"]; n != "" {
@@ -172,14 +185,21 @@ func ApplyInstanceData(instances []Instance, cur CuratedInstances, uiMaps []Row,
 		if in.LevelSource == nil && hasCur {
 			in.MinLevel, in.MaxLevel, in.LevelSource = to(int16(c.Min)), to(int16(c.Max)), to(LevelCurated)
 		}
-		if z, ok := observed[in.MapID]; ok {
-			if n, named := zoneName[z.UIMapID]; named {
-				in.EntranceZoneID, in.EntranceZoneName, in.EntranceZoneSource = to(z.UIMapID), to(n), to(ZoneObserved)
-				continue
-			}
+		if in.EntranceZoneSource != nil {
+			continue
 		}
 		if hasCur {
 			in.EntranceZoneID, in.EntranceZoneName, in.EntranceZoneSource = to(c.ZoneID), to(c.Zone), to(ZoneCurated)
+			if c.X != 0 || c.Y != 0 {
+				in.EntranceZoneX, in.EntranceZoneY = to(float32(c.X)), to(float32(c.Y))
+				placeCurated(in, c, bounds)
+			}
+			continue
+		}
+		if z, ok := observed[in.MapID]; ok {
+			if n, named := zoneName[z.UIMapID]; named {
+				in.EntranceZoneID, in.EntranceZoneName, in.EntranceZoneSource = to(z.UIMapID), to(n), to(ZoneObservedUnverified)
+			}
 		}
 	}
 	return nil
@@ -290,8 +310,11 @@ func BuildInstanceQuests(instances []Instance, observed []everloot.QuestObserved
 
 // InstanceCoverage is a one-line summary of what the instance tables hold, for the build log.
 func InstanceCoverage(instances []Instance, bosses []InstanceBoss, loot []everloot.LootSource, quests []InstanceQuest, corroborated, tagged int) string {
-	var lv, zn, lk int
+	var lv, zn, lk, cl int
 	for _, i := range instances {
+		if i.EntranceZoneSource != nil && *i.EntranceZoneSource == ZoneClient {
+			cl++
+		}
 		if i.LevelSource != nil {
 			lv++
 		}
@@ -304,6 +327,21 @@ func InstanceCoverage(instances []Instance, bosses []InstanceBoss, loot []everlo
 			lk++
 		}
 	}
-	return fmt.Sprintf("%d with a level range, %d with an entrance zone, %d bosses linked of %d (%d corroborated by Everloot), %d boss loot rows, %d instance quests",
-		lv, zn, lk, len(bosses), corroborated, tagged, len(quests))
+	unv := UnverifiedEntrances(instances)
+	return fmt.Sprintf("%d with a level range, %d with an entrance zone (%d from the client, %d observed-unverified: %s), %d bosses linked of %d (%d corroborated by Everloot), %d boss loot rows, %d instance quests",
+		lv, zn, cl, len(unv), strings.Join(unv, "; "), lk, len(bosses), corroborated, tagged, len(quests))
+}
+
+// placeCurated sets the world position of a curated entrance from its percent position on
+// the zone map, when the zone has bounds, and the entrance map the zone is on.
+func placeCurated(in *Instance, c CuratedInstance, bounds []MapBounds) {
+	for _, b := range bounds {
+		if b.UIMapID != c.ZoneID {
+			continue
+		}
+		wx := b.WorldMaxX - c.Y/100*(b.WorldMaxX-b.WorldMinX)
+		wy := b.WorldMaxY - c.X/100*(b.WorldMaxY-b.WorldMinY)
+		in.EntranceMapID, in.EntranceX, in.EntranceY = to(b.WorldMapID), to(float32(wx)), to(float32(wy))
+		return
+	}
 }

@@ -32,7 +32,7 @@ var Delay = 2 * time.Second
 var Tables = []string{"ItemSparse", "Item", "QuestV2", "QuestLineXQuest", "QuestPOIBlob", "UiMap", "UiMapAssignment", "AreaTable", "Creature", "CreatureDifficulty",
 	"TraitNode", "TraitNodeGroup", "TraitNodeGroupXTraitNode", "TraitNodeXTraitNodeEntry", "TraitNodeEntry", "TraitDefinition", "TraitEdge", "TraitCond", "SkillLineXTraitTree", "SkillRaceClassInfo", "ChrClasses", "SpellName",
 	"SkillLine", "SkillLineAbility", "Spell", "SpellLevels", "SpellReagents", "SpellEffect",
-	"Map", "DungeonEncounter", "MapDifficulty", "ContentTuning",
+	"Map", "DungeonEncounter", "MapDifficulty", "ContentTuning", "LFGDungeons",
 	"ItemSet", "QuestLine",
 	"GameObjects", "Lock", "LockType", "ItemEffect", "ItemXItemEffect",
 	"RandPropPoints", "ItemArmorTotal", "ItemArmorQuality", "ItemArmorShield", "ArmorLocation", // item budget tables

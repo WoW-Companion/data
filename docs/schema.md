@@ -217,7 +217,7 @@ One row per Weapon Master NPC: where they stand and which weapon skills they tea
 
 ## instances
 
-One row per dungeon or raid map. Level range: the client's content tuning where it holds one, else the curated typical range (an advisor default, not authoritative). Entrance zone: Everloot's observed zone where at least two installs agree and none differ, else the curated one. Source: wago.tools client table Map, MapDifficulty, ContentTuning, UiMap; curated instances.yaml (advisor defaults); Everloot instance_entrance records (CC BY-SA 4.0). File: `instances.parquet`.
+One row per dungeon or raid map. Level range: the client's (content tuning, or the dungeon's LFGDungeons row through its content tuning) where it holds one, else the curated typical range (an advisor default, not authoritative). Entrance zone: the client's own entrance position placed on its zone map, else the curated one, else Everloot's observed zone (observed-unverified: a guess, listed in the build log). Source: wago.tools client table Map, MapDifficulty, ContentTuning, LFGDungeons, UiMap, UiMapAssignment; curated instances.yaml (advisor defaults); Everloot instance_entrance records (CC BY-SA 4.0). File: `instances.parquet`.
 
 | Column | Type | Null | Source | Meaning |
 | --- | --- | --- | --- | --- |
@@ -228,12 +228,14 @@ One row per dungeon or raid map. Level range: the client's content tuning where 
 | `entrance_map_id` | `int32` | yes | table | Map of the entrance (CorpseMapID); null when none. |
 | `entrance_x` | `float32` | yes | table | Entrance position x; null when none. |
 | `entrance_y` | `float32` | yes | table | Entrance position y; null when none. |
-| `min_level` | `int16` | yes | ContentTuning, curated | Recommended minimum level: the client's LFG level, else the curated typical range; null when neither has one. |
+| `min_level` | `int16` | yes | ContentTuning, curated | Recommended minimum level: the client's LFG level (ContentTuning LfgMinLevel), else the curated typical range; null when neither has one. |
 | `max_level` | `int16` | yes | ContentTuning, curated | Recommended maximum level: the client's LFG level, else the curated typical range; null when neither has one. |
 | `level_source` | `string` | yes | derived | Where min_level and max_level came from: client or curated (observed is reserved: no Everloot record carries an instance level); null with no range. |
-| `entrance_zone_id` | `int32` | yes | curated, Everloot | UiMap id of the open-world zone the entrance stands in; null when unknown. |
+| `entrance_zone_id` | `int32` | yes | Map, UiMapAssignment, curated, Everloot | UiMap id of the open-world zone the entrance stands in; null when unknown. |
 | `entrance_zone_name` | `string` | yes | UiMap | Name of that zone (UiMap Name_lang); null when unknown. |
-| `entrance_zone_source` | `string` | yes | derived | observed (Everloot, at least two installs agreeing) or curated; null when unknown. |
+| `entrance_zone_source` | `string` | yes | derived | client (the entrance position on a zone map), curated, or observed-unverified (an Everloot observation nothing else confirms: where players were seen, not where the door is); null when unknown. |
+| `entrance_zone_x` | `float32` | yes | Map, UiMapAssignment, curated | Entrance position as percent of the zone map's width, 0 at the west edge; null when unknown. |
+| `entrance_zone_y` | `float32` | yes | Map, UiMapAssignment, curated | Entrance position as percent of the zone map's height, 0 at the north edge; null when unknown. |
 
 ## instance_bosses
 
