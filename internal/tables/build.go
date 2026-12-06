@@ -78,6 +78,11 @@ type Cached struct {
 
 	Nodes map[int32]Node
 
+	// LockRequirements are the Lockpicking skills of lockable items and objects; ChestObjects
+	// are the chest-type game objects the client holds (none in the 1.60.1 export).
+	LockRequirements []LockRequirement
+	ChestObjects     []Object
+
 	// RandomSuffixes come from the cache of fetch.RandomSuffixBuild, a sibling of the
 	// build's cache directory; RandomSuffixProv is zero when that cache is absent.
 	RandomSuffixes   []RandomSuffix
@@ -147,6 +152,7 @@ func LoadCache(dir string) (Cached, error) {
 	}
 	c.InstanceBosses = BuildInstanceBosses(c.Instances, iin)
 	c.Nodes = BuildNodes(GatherInput{GameObjects: rows["GameObjects"], Locks: rows["Lock"], LockTypes: rows["LockType"]})
+	c.LockRequirements, c.ChestObjects = BuildLockRequirements(LockInput{ItemSparse: rows["ItemSparse"], GameObjects: rows["GameObjects"], Locks: rows["Lock"], LockTypes: rows["LockType"]}, c.Items)
 	if err := loadRandomSuffixes(&c, filepath.Join(filepath.Dir(dir), fetch.RandomSuffixBuild)); err != nil {
 		return c, err
 	}
@@ -533,6 +539,38 @@ func BuildDatasetFrom(cacheBuildDir, everlootFile, talentsDir, instancesFile, pr
 	if err := add(writeTable(outDir, "map_bounds.parquet", c.MapBounds, Layout(nil, []string{"ui_map_id"}, src))); err != nil {
 		return m, err
 	}
+	lockCur, err := LoadCuratedLockpicking(filepath.Join(filepath.Dir(professionsFile), LockpickingFile))
+	if err != nil {
+		return manifest.Manifest{}, err
+	}
+	lockRoutes, lockRep, err := BuildLockpickingRoutes(lockCur, c.UiMapRows, c.Areas, c.ChestObjects)
+	if err != nil {
+		return manifest.Manifest{}, err
+	}
+	fmt.Println(lockRep)
+	for _, msg := range lockRep.Messages {
+		fmt.Println("  " + msg)
+	}
+	for _, f := range []string{"horde", "alliance"} {
+		if gaps, top := LockpickingCoverage(lockCur.Steps, f); len(lockCur.Steps) > 0 && (len(gaps) > 0 || top != 300) {
+			fmt.Printf("  lockpicking %s route: gaps %v, reaches %d\n", f, gaps, top)
+		}
+	}
+	for _, msg := range CheckLockpickingConsistency(lockRoutes, c.LockRequirements) {
+		fmt.Println("  lockpicking route vs lock requirement: " + msg)
+	}
+	fmt.Printf("lock requirements: %d (items %d)\n", len(c.LockRequirements), countKind(c.LockRequirements, "item"))
+	lockSrc := CuratedSource(c.Prov.Build, created)
+	lockSrc.Name = "wow-professions.com WoW Forever Lockpicking leveling guide (https://www.wow-professions.com/forever/lockpicking-leveling-guide), facts only"
+	if lockCur.FetchedAt != "" {
+		lockSrc.Retrieved = lockCur.FetchedAt
+	}
+	if err := add(writeTable(outDir, "lockpicking_routes.parquet", lockRoutes, Layout(nil, []string{"step"}, lockSrc, src))); err != nil {
+		return m, err
+	}
+	if err := add(writeTable(outDir, "lock_requirements.parquet", c.LockRequirements, Layout(nil, []string{"kind", "id"}, src))); err != nil {
+		return m, err
+	}
 	// names.parquet: the prebuilt name index. One row group per DefaultRowGroup rows
 	// (docs/layout.md has the measurements) and a Bloom filter on norm for exact names.
 	nameRows := NameIndex(c)
@@ -547,4 +585,14 @@ func pctOf(n, total int) float64 {
 		return 0
 	}
 	return 100 * float64(n) / float64(total)
+}
+
+func countKind(rs []LockRequirement, kind string) int {
+	n := 0
+	for _, r := range rs {
+		if r.Kind == kind {
+			n++
+		}
+	}
+	return n
 }

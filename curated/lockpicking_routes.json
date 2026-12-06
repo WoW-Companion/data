@@ -1,0 +1,69 @@
+{
+ "source": "wow-professions.com WoW Forever Lockpicking leveling guide",
+ "source_url": "https://www.wow-professions.com/forever/lockpicking-leveling-guide",
+ "fetched_at": "2026-12-06T22:35:06Z",
+ "cap_checkpoints": [
+  {"level": 20, "skill": 100},
+  {"level": 30, "skill": 150},
+  {"level": 45, "skill": 225},
+  {"level": 60, "skill": 300}
+ ],
+ "steps": [
+  {
+   "step": 1, "skill_from": 1, "skill_to": 100, "faction": "horde",
+   "zone": "The Barrens", "subzone": "Ratchet", "place_name": "the ship near Ratchet",
+   "object_name": "Buccaneer's Strongbox", "page_object_ids": [],
+   "alternative_of": null,
+   "notes": "Inside the ship; the boxes respawn within seconds, so two rogues can share them. Leave the chest named The Jewel of the Southsea alone at low level: it spawns a mob."
+  },
+  {
+   "step": 2, "skill_from": 1, "skill_to": 100, "faction": "alliance",
+   "zone": "Redridge Mountains", "subzone": "Lake Everstill", "place_name": "north of Lake Everstill",
+   "object_name": "Practice Lockbox", "page_object_ids": [],
+   "alternative_of": null,
+   "notes": "Many boxes that respawn quickly, enough to reach 100."
+  },
+  {
+   "step": 3, "skill_from": 100, "skill_to": 150, "faction": "both",
+   "zone": "Ashenvale", "subzone": "Zoram Strand", "place_name": "Zoram Strand",
+   "object_name": "Waterlogged Footlocker", "page_object_ids": [179487],
+   "alternative_of": null,
+   "notes": "The ones on land along the shore; enough alone to reach 150 when nobody competes."
+  },
+  {
+   "step": 4, "skill_from": 110, "skill_to": 150, "faction": "both",
+   "zone": "Ashenvale", "subzone": "Zoram Strand", "place_name": "Zoram Strand",
+   "object_name": "Waterlogged Footlocker", "page_object_ids": [179489],
+   "alternative_of": 3,
+   "notes": "The higher-level ones in the water, openable from 110."
+  },
+  {
+   "step": 5, "skill_from": 150, "skill_to": 175, "faction": "both",
+   "zone": "Badlands", "subzone": "Angor Fortress", "place_name": "Angor Fortress",
+   "object_name": "Battered Footlocker", "page_object_ids": [],
+   "alternative_of": null,
+   "notes": "Upstairs. Pickpocketing the mobs here gives no skill: their boxes are too low."
+  },
+  {
+   "step": 6, "skill_from": 175, "skill_to": 225, "faction": "both",
+   "zone": "Badlands", "subzone": "Angor Fortress", "place_name": "Angor Fortress",
+   "object_name": "Dented Footlocker", "page_object_ids": [],
+   "alternative_of": null,
+   "notes": "Downstairs, openable from 175; they give a point on every pick until 215, so stay to 225."
+  },
+  {
+   "step": 7, "skill_from": 225, "skill_to": 300, "faction": "both",
+   "zone": "Searing Gorge", "subzone": "The Slag Pit", "place_name": "The Slag Pit",
+   "object_name": "Dented Footlocker", "page_object_ids": [],
+   "alternative_of": null,
+   "notes": "Upper part of the cave gives points to 300 (yellow until 290, slower after). Two locks share this name: the lower part needs 200, the upper 225; pick both until the lower ones stop, then stay up. Pickpocketing the mobs gives little."
+  },
+  {
+   "step": 8, "skill_from": 225, "skill_to": 300, "faction": "both",
+   "zone": "Tanaris", "subzone": "Lost Rigger Cove", "place_name": "Lost Rigger Cove",
+   "object_name": "Dented Footlocker", "page_object_ids": [],
+   "alternative_of": 7,
+   "notes": "Pirate camp on the east coast; same footlocker as the Slag Pit's upper part, needs 225, gives points to 300. The spot to use when the Slag Pit is crowded."
+  }
+ ]
+}

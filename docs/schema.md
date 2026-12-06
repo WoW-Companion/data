@@ -561,6 +561,41 @@ One row per zone-type map with a world rectangle, sorted by ui_map_id: where the
 | `continent_right_pct` | `float64` | yes | derived | East edge on the continent map, percent of its width from the left. |
 | `continent_bottom_pct` | `float64` | yes | derived | South edge on the continent map, percent of its height from the top. |
 
+## lockpicking_routes
+
+One row per step of the Lockpicking leveling path from 1 to 300, following the efficient route in the WoW Forever guide on wow-professions.com (the reference the Operator chose): the skill range, the place and the lockable object to pick there, per faction. Lockpicking has no recipes, materials, tiers or trainer ranks; its cap is 5 x character level, up to 300 (100 at level 20, 200 at 40, 300 at 60). A faction's route is its steps plus the steps for both (faction both) that are not alternatives; the main steps of each faction cover 1-300 without a gap. An alternative_of step is another spot for the same band. Horde 1-100: the ship near Ratchet in The Barrens (Buccaneer's Strongbox); Alliance 1-100: Practice Lockboxes north of Lake Everstill in Redridge Mountains. Source: wow-professions.com WoW Forever Lockpicking leveling guide (curated/lockpicking_routes.json), facts only; places resolved against ui_maps and areas, objects against client game objects. File: `lockpicking_routes.parquet`.
+
+| Column | Type | Null | Source | Meaning |
+| --- | --- | --- | --- | --- |
+| `step` | `int16` | no | curated | Order of the step, from 1; main steps and their alternatives sit together by skill range. |
+| `skill_from` | `int16` | no | curated | Skill the step starts at (an alternative may start later than the main step, as a higher-level object opens only then). |
+| `skill_to` | `int16` | no | curated | Skill the step reaches. |
+| `min_level` | `int16` | no | derived | Character level at which skill_to is reachable: skill_to / 5, rounded up (the skill cap is 5 x level). |
+| `faction` | `string` | no | curated | horde, alliance or both. |
+| `zone_id` | `int32` | no | ui_maps | ui_maps.ui_map_id of the zone (type zone), matched by the guide's zone name; always set. |
+| `zone_name` | `string` | no | ui_maps | Name of that zone map. |
+| `subzone` | `string` | yes | areas | areas.name of the place's subzone (Ratchet, Lake Everstill, Zoram Strand, ...) among the zone's subzones; null when none carries the name. |
+| `subzone_area_id` | `int32` | yes | areas | areas.area_id of that subzone; null with subzone. |
+| `place_name` | `string` | no | curated | The place as the guide names it. |
+| `object_name` | `string` | no | curated | Name of the lockable object (or lockbox) to pick. |
+| `object_ids` | `list<int32>` | no | GameObjects | Client chest-type game object ids of that exact name; empty when the client has none (it has none in this build, so every row is empty today). |
+| `alternative_of` | `int16` | yes | curated | step of the main-route step this one is another spot for; null on a main step. |
+| `notes` | `string` | yes | curated | Short notes in our own words: where in the place, which mobs or objects to avoid, which lock levels share a name. |
+| `source_url` | `string` | no | curated | The guide page the step is read from. |
+| `fetched_at` | `string` | no | curated | When the page was fetched (UTC). |
+
+## lock_requirements
+
+The Lockpicking skill the lock of a lockable item or game object needs, read from the client's Lock table: one row per lockbox or locked container item (ItemSparse.LockID) and per chest-type game object (GameObjects.PropValue_0) whose lock has a Pick Lock skill slot. Battered Junkbox needs 1, Worn Junkbox 70, Sturdy Junkbox 175, Heavy Junkbox 250. The client holds no chest-type game object in this build, so every row is an item. A requirement is never inferred from a leveling guide's skill band. Rows with a skill above 300 are client test or placeholder entries (Rogue's Diary 5000, a [DNT] lockbox 305) and are kept as the client has them. Source: wago.tools client table ItemSparse (LockID), GameObjects (PropValue_0 of chest-type objects), Lock, LockType. File: `lock_requirements.parquet`.
+
+| Column | Type | Null | Source | Meaning |
+| --- | --- | --- | --- | --- |
+| `kind` | `string` | no | table | object (a game object) or item (a lockbox or locked container). |
+| `id` | `int32` | no | GameObjects, ItemSparse | Game object id, or items.id for an item. |
+| `name` | `string` | no | GameObjects, ItemSparse | The object's or item's name. |
+| `lock_id` | `int32` | no | ItemSparse LockID, GameObjects PropValue_0 | Lock.ID of the lock. |
+| `required_skill` | `int16` | no | Lock Skill_n | Lockpicking skill the lock's Pick Lock slot needs. |
+
 ## names
 
 Prebuilt name index: one row per named item, npc, instance, recipe and item set, sorted by norm, with a Bloom filter on norm. Quests carry no name, so none are listed. An exact lookup reads the row groups whose norm min/max range and Bloom filter admit the name; a prefix lookup reads those whose min/max range overlaps the prefix (see layout.md). Source: derived from items, npcs, instances, recipes and item_sets. File: `names.parquet`.
