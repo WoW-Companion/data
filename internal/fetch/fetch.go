@@ -4,12 +4,14 @@ package fetch
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/WoW-Companion/data/internal/httpget"
@@ -22,7 +24,7 @@ const (
 	LicenseBasis   = "Operator ruling 2026-11-20: client tables retrieved via wago.tools may be used; facts only, no long-form text"
 	UserAgent      = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1.15"
 	ProvenanceFile = "provenance.json"
-	DefaultBuild   = "1.60.1.71037"
+	DefaultBuild   = "1.60.1.71309"
 )
 
 // Delay is the pause between two downloads.
@@ -132,4 +134,147 @@ func download(c *httpget.Getter, u, dest string) error {
 		return err
 	}
 	return os.Rename(tmp, dest)
+}
+
+// DerivedFile marks a build whose own client tables wago.tools does not serve yet: it sits
+// in the build's cache directory and names the older build the tables were read from.
+const DerivedFile = "derived.json"
+
+// Derived is the content of DerivedFile.
+type Derived struct {
+	SourceBuild string `json:"source_build"`
+}
+
+// ReadDerived returns the source build recorded in cacheDir/build, or "" when the build's
+// own tables were fetched.
+func ReadDerived(cacheDir, build string) (string, error) {
+	b, err := os.ReadFile(filepath.Join(cacheDir, build, DerivedFile))
+	if os.IsNotExist(err) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	var d Derived
+	if err := json.Unmarshal(b, &d); err != nil {
+		return "", fmt.Errorf("%s: %w", DerivedFile, err)
+	}
+	return d.SourceBuild, nil
+}
+
+// NotServed reports whether err says wago.tools has no tables for the build (HTTP 400 or
+// 404), as opposed to a network or server failure, which must stay a failure.
+func NotServed(err error) bool {
+	var se *httpget.StatusError
+	return errors.As(err, &se) && (se.Status == http.StatusBadRequest || se.Status == http.StatusNotFound)
+}
+
+// ListBuilds returns the versions wago.tools lists for product, newest first.
+func ListBuilds(baseURL, product string) ([]string, error) {
+	g := &httpget.Getter{Client: &http.Client{Timeout: 60 * time.Second}, UserAgent: UserAgent, Attempts: 3, Base: 5 * time.Second,
+		MaxWait: time.Minute, Budget: 5 * time.Minute, Sleep: time.Sleep}
+	body, err := g.Get(baseURL + "/api/builds")
+	if err != nil {
+		return nil, err
+	}
+	return ParseBuilds(body, product)
+}
+
+// ParseBuilds reads the /api/builds answer: product to a list of {version, created_at}.
+func ParseBuilds(body []byte, product string) ([]string, error) {
+	var m map[string][]struct {
+		Version   string `json:"version"`
+		CreatedAt string `json:"created_at"`
+	}
+	if err := json.Unmarshal(body, &m); err != nil {
+		return nil, fmt.Errorf("wago.tools builds: %w", err)
+	}
+	list := m[product]
+	if len(list) == 0 {
+		return nil, fmt.Errorf("wago.tools builds: no builds for product %q", product)
+	}
+	slices.SortStableFunc(list, func(a, b struct {
+		Version   string `json:"version"`
+		CreatedAt string `json:"created_at"`
+	}) int {
+		return strings.Compare(b.CreatedAt, a.CreatedAt)
+	})
+	out := make([]string, 0, len(list))
+	for _, e := range list {
+		out = append(out, e.Version)
+	}
+	return out, nil
+}
+
+// OlderBuilds returns the builds listed after build in a newest-first list: the candidates
+// a derived dataset can be read from, newest first. When build is not listed it is every
+// build.
+func OlderBuilds(newestFirst []string, build string) []string {
+	out := make([]string, 0, len(newestFirst))
+	for _, b := range newestFirst {
+		if b != build {
+			out = append(out, b)
+		}
+	}
+	if i := slices.Index(newestFirst, build); i >= 0 {
+		return slices.Clone(newestFirst[i+1:])
+	}
+	return out
+}
+
+// Resolve fetches the tables of build. When wago.tools does not serve them yet (the build
+// is live but its mirror lags) it reads the newest older build that is served instead,
+// records that in DerivedFile beside the build's cache, and returns the source build; the
+// source is "" when the build's own tables were fetched. A failure that is not "not
+// served" is returned as it is.
+func Resolve(baseURL, build, cacheDir string, tables []string) (Provenance, string, error) {
+	prov, err := Build(baseURL, build, cacheDir, tables)
+	marker := filepath.Join(cacheDir, build, DerivedFile)
+	if err == nil {
+		if rmErr := os.Remove(marker); rmErr != nil && !os.IsNotExist(rmErr) {
+			return prov, "", rmErr
+		}
+		return prov, "", nil
+	}
+	if !NotServed(err) {
+		return Provenance{}, "", err
+	}
+	listed, lerr := ListBuilds(baseURL, Product)
+	if lerr != nil {
+		return Provenance{}, "", fmt.Errorf("%w; and the build list is unreadable: %v", err, lerr)
+	}
+	var last error = err
+	for _, src := range OlderBuilds(listed, build) {
+		p, serr := Build(baseURL, src, cacheDir, tables)
+		if serr != nil {
+			if NotServed(serr) {
+				last = serr
+				continue
+			}
+			return Provenance{}, "", serr
+		}
+		b, _ := json.Marshal(Derived{SourceBuild: src})
+		if err := os.MkdirAll(filepath.Dir(marker), 0o755); err != nil {
+			return Provenance{}, "", err
+		}
+		if err := os.WriteFile(marker, append(b, '\n'), 0o644); err != nil {
+			return Provenance{}, "", err
+		}
+		return p, src, nil
+	}
+	return Provenance{}, "", fmt.Errorf("no served build to derive %s from: %w", build, last)
+}
+
+// TablesServed reports whether wago.tools serves the client tables of build, by asking for
+// one small table. Only "not served" answers false; any other failure is an error.
+func TablesServed(baseURL, build string) (bool, error) {
+	g := &httpget.Getter{Client: &http.Client{Timeout: 60 * time.Second}, UserAgent: UserAgent, Attempts: 3, Base: 5 * time.Second,
+		MaxWait: time.Minute, Budget: 5 * time.Minute, Sleep: time.Sleep}
+	if _, err := g.Get(TableURL(baseURL, "ChrClasses", build)); err != nil {
+		if NotServed(err) {
+			return false, nil
+		}
+		return false, err
+	}
+	return true, nil
 }

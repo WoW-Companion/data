@@ -57,9 +57,16 @@ func Revision(root string) (string, error) {
 // PublishedRevision reads the revision from the manifest asset of release tag in repo.
 // A release whose manifest has no revision (published before revisions) reports "".
 func PublishedRevision(api, repo, tag, build, token string) (string, error) {
+	rev, _, err := PublishedState(api, repo, tag, build, token)
+	return rev, err
+}
+
+// PublishedState reads the revision and the derived flag from the manifest asset of release
+// tag in repo. A release without a manifest asset reports "" and false.
+func PublishedState(api, repo, tag, build, token string) (string, bool, error) {
 	req, err := http.NewRequest("GET", api+"/repos/"+repo+"/releases/tags/"+tag, nil)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	if token != "" {
@@ -67,10 +74,10 @@ func PublishedRevision(api, repo, tag, build, token string) (string, error) {
 	}
 	body, status, err := do(req)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	if status != http.StatusOK {
-		return "", fmt.Errorf("github release lookup for %s: HTTP %d", tag, status)
+		return "", false, fmt.Errorf("github release lookup for %s: HTTP %d", tag, status)
 	}
 	var rel struct {
 		Assets []struct {
@@ -79,7 +86,7 @@ func PublishedRevision(api, repo, tag, build, token string) (string, error) {
 		} `json:"assets"`
 	}
 	if err := json.Unmarshal(body, &rel); err != nil {
-		return "", err
+		return "", false, err
 	}
 	want := "manifest-" + build + ".json"
 	for _, a := range rel.Assets {
@@ -88,7 +95,7 @@ func PublishedRevision(api, repo, tag, build, token string) (string, error) {
 		}
 		r, err := http.NewRequest("GET", a.URL, nil)
 		if err != nil {
-			return "", err
+			return "", false, err
 		}
 		r.Header.Set("Accept", "application/octet-stream")
 		if token != "" {
@@ -96,24 +103,32 @@ func PublishedRevision(api, repo, tag, build, token string) (string, error) {
 		}
 		mb, st, err := do(r)
 		if err != nil {
-			return "", err
+			return "", false, err
 		}
 		if st != http.StatusOK {
-			return "", fmt.Errorf("download %s: HTTP %d", want, st)
+			return "", false, fmt.Errorf("download %s: HTTP %d", want, st)
 		}
 		var m struct {
 			Revision string `json:"revision"`
+			Derived  bool   `json:"derived"`
 		}
 		if err := json.Unmarshal(mb, &m); err != nil {
-			return "", fmt.Errorf("%s: %w", want, err)
+			return "", false, fmt.Errorf("%s: %w", want, err)
 		}
-		return m.Revision, nil
+		return m.Revision, m.Derived, nil
 	}
-	return "", nil
+	return "", false, nil
 }
 
 // NeedsPublish reports whether the workflow must build and publish: there is no
 // release for the build, or its manifest carries a different revision from the tree's.
 func NeedsPublish(exists bool, published, current string) bool {
 	return !exists || published != current
+}
+
+// NeedsOwnTables reports whether a published release is a derived one (its tables read from
+// an older build) while the build's own tables are served now: it is published again, built
+// from the build's own tables. A derived release is left alone while they are still missing.
+func NeedsOwnTables(derived, ownTablesServed bool) bool {
+	return derived && ownTablesServed
 }

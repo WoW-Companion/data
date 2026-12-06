@@ -384,6 +384,12 @@ func BuildDatasetFrom(cacheBuildDir, everlootFile, talentsDir, instancesFile, pr
 	if err != nil {
 		return manifest.Manifest{}, err
 	}
+	// A curated build the tables no longer match is left out and reported, never a reason not
+	// to publish the build's dataset; the committed builds are checked strictly by the tests.
+	builds, dropped := SplitTalentBuilds(builds, c.TalentTrees, c.TalentNodes)
+	if len(dropped) > 0 {
+		fmt.Printf("WARNING: %d talent build problems; the builds with a problem are left out of talent_builds until their curated file is fixed:\n%s\n", len(dropped), strings.Join(dropped, "\n"))
+	}
 	buildRows, err := BuildTalentBuilds(builds, c.TalentTrees, c.TalentNodes)
 	if err != nil {
 		return manifest.Manifest{}, err

@@ -4,11 +4,15 @@
   "type": "object",
   "additionalProperties": false,
   "required": ["dataset_version", "game_build", "created", "tables"],
+  "if": { "properties": { "derived": { "const": true } }, "required": ["derived"] },
+  "then": { "required": ["source_build"] },
   "properties": {
     "dataset_version": { "type": "string", "minLength": 1 },
     "game_build": { "type": "string", "minLength": 1 },
     "created": { "type": "string", "format": "date-time" },
     "revision": { "type": "string", "pattern": "^[0-9a-f]{12}$" },
+    "source_build": { "type": "string", "minLength": 1 },
+    "derived": { "type": "boolean" },
     "tables": {
       "type": "array",
       "items": {

@@ -80,9 +80,12 @@ func runFetch(args []string) error {
 	loot := fs.Bool("loot", false, "also fetch Everloot loot windows (50 pages: more than 30 requests an hour; for gathering and fishing). Always on when EVERLOOT_API_KEY is set")
 	fs.Parse(args)
 	everloot.FetchLoot = *loot
-	prov, err := fetch.Build(fetch.BaseURL, *build, *cache, fetch.Tables)
+	prov, source, err := fetch.Resolve(fetch.BaseURL, *build, *cache, fetch.Tables)
 	if err != nil {
 		return err
+	}
+	if source != "" {
+		fmt.Printf("WARNING: wago.tools does not serve tables for build %s yet: the dataset is derived from build %s\n", *build, source)
 	}
 	sprov, err := fetch.Build(fetch.BaseURL, fetch.RandomSuffixBuild, *cache, fetch.RandomSuffixTables)
 	if err != nil {
@@ -95,7 +98,7 @@ func runFetch(args []string) error {
 	}
 	fmt.Printf("cached %d disenchant bands, %d trainer records, %d loot records\n", len(de.Bands), len(cor.Trainers), len(cor.Loots))
 	fmt.Printf("cached %d Everloot quest records and %d vendor records (data as of %s)\n", len(cor.Quests), len(cor.Vendors), cor.DataAsOf)
-	fmt.Printf("cached %d tables for build %s in %s\n", len(prov.Tables), prov.Build, filepath.Join(*cache, *build))
+	fmt.Printf("cached %d tables for build %s in %s\n", len(prov.Tables), prov.Build, filepath.Join(*cache, prov.Build))
 	fmt.Printf("cached %d Everloot drop rates (data as of %s)\n", len(ev.Rates), ev.DataAsOf)
 	return nil
 }
@@ -127,9 +130,26 @@ func runBuild(args []string) error {
 	} else {
 		fmt.Println("no repository (GITHUB_REPOSITORY): carry-forward and the shrink guard are skipped")
 	}
-	m, err := tables.BuildDatasetFrom(filepath.Join(*cache, *build), filepath.Join(*cache, "everloot", everloot.CacheFile), *talents, *instances, *professions, dir, time.Now().UTC().Format("2006-01-02T15:04:05Z"), rev, prev)
+	// A build whose tables wago.tools did not serve yet was fetched as a derived build: the
+	// tables come from an older build, and the manifest says so.
+	source, err := fetch.ReadDerived(*cache, *build)
 	if err != nil {
 		return err
+	}
+	tablesFrom := *build
+	if source != "" {
+		tablesFrom = source
+	}
+	m, err := tables.BuildDatasetFrom(filepath.Join(*cache, tablesFrom), filepath.Join(*cache, "everloot", everloot.CacheFile), *talents, *instances, *professions, dir, time.Now().UTC().Format("2006-01-02T15:04:05Z"), rev, prev)
+	if err != nil {
+		return err
+	}
+	if source != "" {
+		m = m.AsDerived(*build, source)
+		if err := manifest.Write(m, filepath.Join(dir, "manifest.json")); err != nil {
+			return err
+		}
+		fmt.Printf("WARNING: derived dataset: game build %s, tables read from build %s\n", *build, source)
 	}
 	if finder != nil {
 		old, ok, err := finder.Baseline()
@@ -279,14 +299,23 @@ func runReleaseCheck(args []string) error {
 	if err != nil {
 		return err
 	}
-	published := ""
+	published, derived := "", false
 	if exists {
-		if published, err = release.PublishedRevision(*api, *repo, release.Tag(build), build, os.Getenv("GITHUB_TOKEN")); err != nil {
+		if published, derived, err = release.PublishedState(*api, *repo, release.Tag(build), build, os.Getenv("GITHUB_TOKEN")); err != nil {
 			return err
 		}
 	}
-	out := fmt.Sprintf("build=%s\nexists=%t\nrevision=%s\npublished=%s\nrevision_differs=%t\npublish=%t\n",
-		build, exists, rev, published, exists && published != rev, release.NeedsPublish(exists, published, rev))
+	publish := release.NeedsPublish(exists, published, rev)
+	if exists && derived && !publish {
+		// A derived release stays until the build's own tables are served; then it is replaced.
+		served, err := fetch.TablesServed(fetch.BaseURL, build)
+		if err != nil {
+			return err
+		}
+		publish = release.NeedsOwnTables(derived, served)
+	}
+	out := fmt.Sprintf("build=%s\nexists=%t\nrevision=%s\npublished=%s\nrevision_differs=%t\nderived=%t\npublish=%t\n",
+		build, exists, rev, published, exists && published != rev, derived, publish)
 	fmt.Print(out)
 	if p := os.Getenv("GITHUB_OUTPUT"); p != "" {
 		f, err := os.OpenFile(p, os.O_APPEND|os.O_WRONLY|os.O_CREATE, 0o644)
@@ -324,6 +353,7 @@ func runReleaseNotes(args []string) error {
 		}
 		changes = diff.Markdown(old, cur)
 	}
+	fmt.Print(release.DerivedNote(cur.Manifest.GameBuild, cur.Manifest.SourceBuild, cur.Manifest.Derived))
 	fmt.Print(release.NotesAt(cur.Manifest.GameBuild, *prevTag, changes, cur.Manifest.Revision, cur.Manifest.Created[:min(10, len(cur.Manifest.Created))]))
 	return nil
 }

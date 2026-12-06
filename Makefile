@@ -1,6 +1,6 @@
 export CGO_ENABLED = 0
 
-BUILD ?= 1.60.1.71037
+BUILD ?= 1.60.1.71309
 
 .PHONY: verify fmt fetch dataset bench spike release-dryrun
 

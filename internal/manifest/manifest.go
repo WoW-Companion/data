@@ -36,11 +36,24 @@ type Table struct {
 
 // Manifest describes one dataset version.
 type Manifest struct {
-	DatasetVersion string  `json:"dataset_version"`
-	GameBuild      string  `json:"game_build"`
-	Created        string  `json:"created"`            // RFC 3339 timestamp
-	Revision       string  `json:"revision,omitempty"` // hash of the inputs we control (release.Revision)
-	Tables         []Table `json:"tables"`
+	DatasetVersion string `json:"dataset_version"`
+	GameBuild      string `json:"game_build"`
+	Created        string `json:"created"`            // RFC 3339 timestamp
+	Revision       string `json:"revision,omitempty"` // hash of the inputs we control (release.Revision)
+	// SourceBuild and Derived mark a dataset published for a live game build whose own client
+	// tables were not available yet: its tables were read from SourceBuild, an older build.
+	// Both are absent on a dataset built from its own build's tables.
+	SourceBuild string  `json:"source_build,omitempty"`
+	Derived     bool    `json:"derived,omitempty"`
+	Tables      []Table `json:"tables"`
+}
+
+// AsDerived returns m stamped as the dataset of game build, built from the tables of the
+// older build source: both build fields name game build, and source_build and derived say
+// where the tables came from.
+func (m Manifest) AsDerived(build, source string) Manifest {
+	m.DatasetVersion, m.GameBuild, m.SourceBuild, m.Derived = build, build, source, true
+	return m
 }
 
 func compile() (*jsonschema.Schema, error) {

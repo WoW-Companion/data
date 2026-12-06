@@ -70,3 +70,28 @@ func TestEncodeRefusesInvalid(t *testing.T) {
 		t.Fatal("empty manifest encoded")
 	}
 }
+
+// A derived release says which build its tables were read from: the manifest carries
+// source_build and derived, and derived without a source build is refused.
+func TestDerivedManifest(t *testing.T) {
+	m := Manifest{DatasetVersion: "1.2.3.5", GameBuild: "1.2.3.5", Created: "2026-12-06T00:00:00Z", Tables: []Table{{
+		Path: "items.parquet", Rows: 1, SHA256: strings.Repeat("a", 64), SortKeys: []string{"id"},
+		Sources: []Source{{Name: "n", Version: "1.2.3.4", Retrieved: "2026-12-06T00:00:00Z", License: "l"}}}}}
+	plain, err := Encode(m)
+	if err != nil || strings.Contains(string(plain), "derived") || strings.Contains(string(plain), "source_build") {
+		t.Fatalf("a dataset from its own tables carries no derived fields: %s, %v", plain, err)
+	}
+	d := m.AsDerived("1.2.3.9", "1.2.3.4")
+	b, err := Encode(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := Decode(b)
+	if err != nil || !got.Derived || got.SourceBuild != "1.2.3.4" || got.GameBuild != "1.2.3.9" || got.DatasetVersion != "1.2.3.9" {
+		t.Fatalf("%+v, %v", got, err)
+	}
+	d.SourceBuild = ""
+	if _, err := Encode(d); err == nil || !strings.Contains(err.Error(), "source_build") {
+		t.Fatalf("derived without source_build accepted: %v", err)
+	}
+}
