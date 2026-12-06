@@ -28,6 +28,7 @@ func NotesAt(build, prevTag, changes, revision, date string) string {
 	b.WriteString("- Loot sources: Data from Everloot (https://everloot.app), CC BY-SA 4.0.\n")
 	b.WriteString("- Observed quests (quests_observed) and vendor offers (vendor_sources): Data from Everloot (https://everloot.app), CC BY-SA 4.0.\n")
 	b.WriteString("- Profession leveling routes (profession_routes, profession_tiers): facts (skill ranges, recipes, craft counts, materials, trainers) read from the WoW Forever leveling guides on wow-professions.com (https://www.wow-professions.com/forever/); no guide text is published.\n")
+	b.WriteString("- Lockpicking leveling route (lockpicking_routes): facts (skill ranges, places, object names) read from the WoW Forever Lockpicking leveling guide on wow-professions.com (https://www.wow-professions.com/forever/lockpicking-leveling-guide); no guide text is published. Lock skill requirements (lock_requirements): facts from the client tables Lock and ItemSparse, via wago.tools.\n")
 	b.WriteString("- Talent builds and key talents (talent_builds, talent_priorities): follow the Icy Veins WoW Forever leveling guides (https://www.icy-veins.com/wow-forever/); rows not read from a guide are marked curated (unverified).\n")
 	b.WriteString("- UI maps (ui_maps): facts (ids, names, types, parents) from the client tables UiMap and UiMapAssignment, via wago.tools; no text is published beyond map names.\n")
 	b.WriteString("- Map bounds (map_bounds): facts (zone map world rectangles) from the client table UiMapAssignment, via wago.tools.\n")

@@ -41,4 +41,5 @@ special_cases:
 rules:
   - {topic: skinning, text: "Skill needed is five times the creature's level from level 20 up (a level 30 creature needs 150); below level 20 it is less: 10 for level 11, then 10 more for every level (level 15 needs 50, level 19 needs 90)."}
   - {topic: slots, text: "A character holds two primary professions; the three secondary professions do not count against that."}
+  - {topic: lockpicking, text: "Lockpicking has no recipes, ranks or trainer tiers: its cap is five times the character level, up to 300 (100 at level 20, 150 at 30, 225 at 45, 300 at 60), so a rogue must level up to raise it. See lockpicking_routes for where to pick."}
   - {topic: skill-ups, text: "Orange recipes always raise skill, yellow often, green seldom and grey never; plan each rank from the recipes' yellow and grey levels."}

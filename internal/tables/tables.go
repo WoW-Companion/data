@@ -75,7 +75,7 @@ type Row map[string]string
 // Required lists the columns each client table must carry in its header. A column the
 // export lacks is an error naming table and column, never a silent null or zero.
 var Required = map[string][]string{
-	"ItemSparse": {"ID", "Display_lang", "ItemLevel", "RequiredLevel", "OverallQualityID", "InventoryType", "AllowableClass", "Bonding", "StatModifier_bonusStat_0", "StatPercentEditor_0", "ItemDelay", "DmgVariance", "Flags_1", "SellPrice", "BuyPrice", "RequiredSkillRank"},
+	"ItemSparse": {"ID", "Display_lang", "ItemLevel", "RequiredLevel", "OverallQualityID", "InventoryType", "AllowableClass", "Bonding", "StatModifier_bonusStat_0", "StatPercentEditor_0", "ItemDelay", "DmgVariance", "Flags_1", "SellPrice", "BuyPrice", "RequiredSkillRank", "LockID"},
 	"Item":       {"ID", "ClassID", "SubclassID"},
 
 	"RandPropPoints":          {"ID", "Epic_0", "Epic_4", "Superior_0", "Superior_4", "Good_0", "Good_4"},
