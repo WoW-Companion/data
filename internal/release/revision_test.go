@@ -82,3 +82,34 @@ func TestNotesRevisionLine(t *testing.T) {
 		t.Error("revision line without a revision")
 	}
 }
+
+func TestPublishedStateAndOwnTables(t *testing.T) {
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/asset" {
+			w.Write([]byte(`{"revision":"abc123abc123","derived":true,"source_build":"1.2.3.0"}`))
+			return
+		}
+		w.Write([]byte(`{"assets":[{"name":"manifest-1.2.3.4.json","url":"` + srv.URL + `/asset"}]}`))
+	}))
+	defer srv.Close()
+	rev, derived, err := PublishedState(srv.URL, "o/r", "dataset-1.2.3.4", "1.2.3.4", "")
+	if err != nil || rev != "abc123abc123" || !derived {
+		t.Fatalf("%q %v %v", rev, derived, err)
+	}
+	for _, c := range []struct{ derived, served, want bool }{{true, true, true}, {true, false, false}, {false, true, false}} {
+		if NeedsOwnTables(c.derived, c.served) != c.want {
+			t.Errorf("%+v", c)
+		}
+	}
+}
+
+func TestDerivedNote(t *testing.T) {
+	if DerivedNote("1.2.3.9", "", false) != "" || DerivedNote("1.2.3.9", "1.2.3.4", false) != "" {
+		t.Error("a dataset from its own tables got a derived note")
+	}
+	n := DerivedNote("1.2.3.9", "1.2.3.4", true)
+	if !strings.Contains(n, "1.2.3.9") || !strings.Contains(n, "1.2.3.4") || !strings.Contains(n, "source_build") {
+		t.Errorf("note %q", n)
+	}
+}

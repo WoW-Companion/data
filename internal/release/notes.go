@@ -9,6 +9,17 @@ func Notes(build, prevTag, changes string) string {
 	return NotesAt(build, prevTag, changes, "", "")
 }
 
+// DerivedNote opens the notes of a derived dataset, one published for a live game build
+// whose own client tables wago.tools did not serve yet: it says which build the tables were
+// read from. It is empty for a dataset built from its own build's tables.
+func DerivedNote(build, source string, derived bool) string {
+	if !derived || source == "" {
+		return ""
+	}
+	return "**Derived dataset.** wago.tools did not serve the client tables of game build " + build + " when this was built, so every table was read from build " + source +
+		" (manifest.json: `derived: true`, `source_build: " + source + "`). It is replaced by a dataset built from the build's own tables once they are served.\n\n"
+}
+
 // NotesAt is Notes with a dated "Revision" line when revision is not empty: the hash of
 // the curated files, table code and schemas the dataset was built from, and the date.
 func NotesAt(build, prevTag, changes, revision, date string) string {

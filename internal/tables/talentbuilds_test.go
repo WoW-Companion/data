@@ -182,3 +182,19 @@ func TestBuildTalentPriorities(t *testing.T) {
 		t.Errorf("missing file: %+v %v", c, err)
 	}
 }
+
+// A build the tables no longer match is split off with its problems, so the dataset still
+// publishes; the strict BuildTalentBuilds stays strict.
+func TestSplitTalentBuilds(t *testing.T) {
+	trees, nodes := buildFixture()
+	good, _ := ParseTalentBuild("good.yaml", goodBuild)
+	good.Bands = good.Bands[:1]
+	bad, _ := ParseTalentBuild("bad.yaml", goodBuild)
+	bad.Bands = []BuildBand{bad.Bands[0]}
+	bad.Bands[0].Steps = append([]BuildStep(nil), bad.Bands[0].Steps...)
+	bad.Bands[0].Steps[0].NodeID = 77
+	valid, problems := SplitTalentBuilds([]TalentBuild{bad, good}, trees, nodes)
+	if len(valid) != 1 || valid[0].File != good.File || len(problems) == 0 || !strings.Contains(problems[0], "bad.yaml") {
+		t.Fatalf("valid %d, problems %v", len(valid), problems)
+	}
+}

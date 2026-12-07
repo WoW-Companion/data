@@ -341,6 +341,21 @@ func deref(s *string) string {
 	return *s
 }
 
+// SplitTalentBuilds separates the builds that validate against the talent tables from those
+// that do not, and returns every problem of each dropped build. A new game build can rename,
+// re-rank or remove a talent node a curated (unverified) build names; the dataset is still
+// published without that spec's rows rather than not at all, and the problems are reported.
+func SplitTalentBuilds(builds []TalentBuild, trees []TalentTree, nodes []TalentNode) (valid []TalentBuild, problems []string) {
+	for _, b := range builds {
+		if errs := ValidateTalentBuild(b, trees, nodes); len(errs) > 0 {
+			problems = append(problems, errs...)
+			continue
+		}
+		valid = append(valid, b)
+	}
+	return valid, problems
+}
+
 // BuildTalentBuilds validates every build and flattens them into talent_builds rows. Every
 // problem of every file comes back in one error.
 func BuildTalentBuilds(builds []TalentBuild, trees []TalentTree, nodes []TalentNode) ([]TalentBuildRow, error) {
