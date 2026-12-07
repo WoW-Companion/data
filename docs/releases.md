@@ -1,5 +1,7 @@
 # Dataset releases
 
+This page is about the CC BY-SA `dataset-<build>` releases. QuestieDB's Forever data is published apart, as GPL-3.0 `questie-forever-<version>` releases (see `docs/questie.md`); they are never part of a dataset release.
+
 ## What is published
 
 Each WoW: Forever game build gets one GitHub release, tagged `dataset-<build>` (for example `dataset-1.60.1.71037`). Assets:

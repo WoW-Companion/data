@@ -1,0 +1,57 @@
+name: questie
+
+# A separate GPL-3.0 release of QuestieDB's Forever data (docs/questie.md): questie-forever-<version>,
+# never part of a dataset-* release. Daily, it checks QuestieDB's newest stable release and publishes
+# ours when that version is new. A format the decoder does not read, or a count that is zero or fell
+# more than 20%, fails the run before anything is published; the previous release stays current.
+
+on:
+  schedule:
+    - cron: "41 5 * * *"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "QuestieDB version to build, such as 1.1.11 (empty: the newest stable release)"
+        required: false
+        default: ""
+  push:
+    branches: [main]
+    paths:
+      - "internal/questiedb/**"
+      - "cmd/wowc-data/questie.go"
+      - "schemas/questie-manifest.schema.json"
+      - "scripts/questie-publish.sh"
+      - ".github/workflows/questie.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: questie
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      VERSION_INPUT: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Newest QuestieDB release and our release state
+        id: check
+        run: go run ./cmd/wowc-data questie-check -version "$VERSION_INPUT"
+      - name: Decode QuestieDB's Forever release
+        if: steps.check.outputs.publish == 'true'
+        run: go run ./cmd/wowc-data questie-build -version "${{ steps.check.outputs.version }}"
+      - name: Pack and publish
+        if: steps.check.outputs.publish == 'true'
+        env:
+          VERSION: ${{ steps.check.outputs.version }}
+          REPLACE: ${{ steps.check.outputs.exists }}
+        run: scripts/questie-publish.sh

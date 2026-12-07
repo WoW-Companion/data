@@ -26,6 +26,7 @@ No game data is committed to the repository; `dist/` is git-ignored.
 - `schemas/`: JSON Schemas for the published files
 - `curated/`: hand-maintained YAML
 - `dist/`: build output (git-ignored)
+- `internal/questiedb/`: the decoder of the separate GPL-3.0 QuestieDB copy (`docs/questie.md`)
 - `docs/`: documentation; the table and column reference is `docs/schema.md` (generated), dataset releases are described in `docs/releases.md`
 
 ## Development
@@ -46,6 +47,7 @@ make spike     # re-measure the Parquet layout (about a minute)
 
 - Code is MIT, in `LICENSE`.
 - The dataset is CC BY-SA 4.0, in `LICENSE-DATA`, because it includes Everloot's open data, which is share-alike.
+- The QuestieDB Forever copy (`questie-forever-<version>` releases) is **GPL-3.0**, a separate release with its own `LICENSE` and `NOTICE`, and is not part of the dataset or covered by `LICENSE-DATA`. See `docs/questie.md`.
 
 The `loot_sources`, `quests_observed` and `vendor_sources` tables are Everloot's: "Data from Everloot (https://everloot.app), CC BY-SA 4.0." (see `docs/sources.md`).
 
@@ -53,3 +55,4 @@ Never redistributed here:
 
 - Wowhead content (text, tooltips, comments, coordinates, drop rates) is not included in the dataset.
 - forever-db's GPL tables are not included in the dataset.
+- QuestieDB's GPL data is not included in the dataset either; it is published apart, as the `questie-forever-*` releases.
