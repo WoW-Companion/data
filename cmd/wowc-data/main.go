@@ -34,6 +34,9 @@ commands:
   release-notes    print the release notes of a built dataset, with what changed since the previous release
   history          add a built dataset's revision to the build's kept revisions (revisions-<build>.json) and name the ones to prune
   release-check    print the latest Forever build, whether its dataset release exists and whether its revision is current
+  questie-check    print the newest QuestieDB version and whether our questie-forever release of it is published
+  questie-build    decode QuestieDB's Forever release into the separate GPL-3.0 questie-forever release (dist/questie/)
+  questie-verify   check a questie-forever release directory against its manifest
 `
 
 func main() {
@@ -63,6 +66,12 @@ func main() {
 		err = runHistory(os.Args[2:])
 	case "release-check":
 		err = runReleaseCheck(os.Args[2:])
+	case "questie-check":
+		err = runQuestieCheck(os.Args[2:])
+	case "questie-build":
+		err = runQuestieBuild(os.Args[2:])
+	case "questie-verify":
+		err = runQuestieVerify(os.Args[2:])
 	default:
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(2)
