@@ -28,6 +28,11 @@ tar -C dist/questie -cf - "$TAG" | zstd -19 -T0 -f -o "$OUT/$TAG.tar.zst"
 # without unpacking the archive.
 for f in manifest.json LICENSE NOTICE QUESTIEDB-LICENSE.md; do cp "$SRC/$f" "$OUT/$f"; done
 ASSETS=("$TAG.tar.zst" manifest.json LICENSE NOTICE QUESTIEDB-LICENSE.md)
+# The release diff against the previous release (wowc-data questie-build writes it).
+if [ -f "dist/questie/$TAG.diff.json" ]; then
+  cp "dist/questie/$TAG.diff.json" "$OUT/diff.json"
+  ASSETS+=(diff.json)
+fi
 ls -l "$OUT"
 cat "$NOTES"
 

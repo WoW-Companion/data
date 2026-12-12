@@ -18,21 +18,27 @@ import (
 	"strings"
 )
 
-// The baked-storage contracts this decoder understands (the TOC's X-Contract-Version). 4 and 5
-// share the row shape read here: base64 CBOR lines, "~N~" chunks and scalar "S" rows. The field
-// numbers come from the release's own meta files. A newer contract is refused by number.
+// The contracts this decoder reads (the TOC's X-Contract-Version). Upstream's contract number is
+// the version of its Lua consumer API (GetLibQuestieDB), not of the baked storage: contract 6 added
+// an API and a deprecation layer and left the TOC rows as they were. So the number does not gate
+// the decode. MinContract is the oldest contract read (older ones refuse with ErrContract);
+// NewestKnownContract is the newest one checked by hand. A newer contract is decoded and published
+// only when every check and the release diff pass, and is recorded as not known (contract_known:
+// false). A real storage change fails through the decoder's own ErrFormat errors.
 const (
-	MinContract = 4
-	MaxContract = 5
+	MinContract         = 4
+	NewestKnownContract = 6
 )
 
 // ErrFormat means the release is not in a format this decoder understands. A scheduled build that
 // meets it fails and publishes nothing.
 var ErrFormat = errors.New("QuestieDB format not recognised")
 
-// ErrContract is the case of ErrFormat where the storage contract number is outside MinContract
-// to MaxContract.
-var ErrContract = fmt.Errorf("%w: unsupported storage contract", ErrFormat)
+// ErrContract is the case of ErrFormat where the contract number is below MinContract.
+var ErrContract = fmt.Errorf("%w: unsupported contract", ErrFormat)
+
+// ContractKnown reports whether contract n is one this decoder was checked against.
+func ContractKnown(n int) bool { return n >= MinContract && n <= NewestKnownContract }
 
 var (
 	// entityLine is the first entity row of a baked TOC ("## X-Quest-12-S: ..."): the header ends there.
@@ -61,7 +67,8 @@ func ReadHeader(r io.Reader) (Header, error) {
 }
 
 // Contract checks that the header describes a generated Forever build this decoder reads, and
-// returns its storage contract number.
+// returns its contract number. A contract above NewestKnownContract is returned without an error:
+// the caller decodes it and lets the checks decide (ContractKnown).
 func (h Header) Contract() (int, error) {
 	if h["X-Mode"] != "baked" {
 		return 0, fmt.Errorf("%w: not a generated (baked) build (X-Mode %q)", ErrFormat, h["X-Mode"])
@@ -73,8 +80,8 @@ func (h Header) Contract() (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("%w: no storage contract number (X-Contract-Version %q)", ErrFormat, h["X-Contract-Version"])
 	}
-	if n < MinContract || n > MaxContract {
-		return n, fmt.Errorf("%w %d (this decoder reads %d to %d; update it)", ErrContract, n, MinContract, MaxContract)
+	if n < MinContract {
+		return n, fmt.Errorf("%w %d (this decoder reads contracts from %d up)", ErrContract, n, MinContract)
 	}
 	return n, nil
 }

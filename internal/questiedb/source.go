@@ -46,13 +46,35 @@ var versionTag = regexp.MustCompile(`^v?(\d+)\.(\d+)\.(\d+)$`)
 // Version is the release's version: the tag without its "v".
 func (r UpstreamRelease) Version() string { return strings.TrimPrefix(r.Tag, "v") }
 
-// ForeverAssetName is the asset that holds the Forever flavor of a QuestieDB version.
+// ForeverAssetName is the asset that holds the Forever flavor of a QuestieDB version. Releases
+// before 1.0.11 name it without the version (LegacyForeverAssetName); the rolling preview names it
+// after its dev version ("QuestieDB-1.1.13-dev.cca5535-Forever.zip"). release.json, when read,
+// names it exactly.
 func ForeverAssetName(version string) string { return "QuestieDB-" + version + "-Forever.zip" }
 
-// ForeverAsset is the release's Forever zip.
+// LegacyForeverAssetName is the Forever zip of releases 1.0.2 to 1.0.10.
+const LegacyForeverAssetName = "QuestieDB-Forever.zip"
+
+// ForeverAsset is the release's Forever zip: the versioned name, else the unversioned one of the
+// early releases, else (the preview) any QuestieDB-*-Forever.zip.
 func (r UpstreamRelease) ForeverAsset() (Asset, bool) {
+	for _, want := range []string{ForeverAssetName(r.Version()), LegacyForeverAssetName} {
+		if a, ok := r.Asset(want); ok {
+			return a, true
+		}
+	}
 	for _, a := range r.Assets {
-		if a.Name == ForeverAssetName(r.Version()) {
+		if strings.HasPrefix(a.Name, "QuestieDB-") && strings.HasSuffix(a.Name, "-Forever.zip") {
+			return a, true
+		}
+	}
+	return Asset{}, false
+}
+
+// Asset is the release's asset of that name.
+func (r UpstreamRelease) Asset(name string) (Asset, bool) {
+	for _, a := range r.Assets {
+		if a.Name == name {
 			return a, true
 		}
 	}
@@ -130,17 +152,25 @@ func (s *Source) api() *httpget.Getter {
 	return &g
 }
 
-// List returns the newest releases of repo ("owner/name").
+// List returns the releases of repo ("owner/name"), newest first as GitHub orders them, up to
+// maxPages pages of 100.
 func (s *Source) List(repo string) ([]UpstreamRelease, error) {
-	body, err := s.api().Get(s.API + "/repos/" + repo + "/releases?per_page=30")
-	if err != nil {
-		return nil, err
+	var all []UpstreamRelease
+	for page := 1; page <= maxPages; page++ {
+		body, err := s.api().Get(fmt.Sprintf("%s/repos/%s/releases?per_page=100&page=%d", s.API, repo, page))
+		if err != nil {
+			return nil, err
+		}
+		var rels []UpstreamRelease
+		if err := json.Unmarshal(body, &rels); err != nil {
+			return nil, fmt.Errorf("%s releases: %w", repo, err)
+		}
+		all = append(all, rels...)
+		if len(rels) < 100 {
+			break
+		}
 	}
-	var rels []UpstreamRelease
-	if err := json.Unmarshal(body, &rels); err != nil {
-		return nil, fmt.Errorf("%s releases: %w", repo, err)
-	}
-	return rels, nil
+	return all, nil
 }
 
 // Latest is the newest stable QuestieDB release with a Forever zip.
@@ -155,11 +185,36 @@ func (s *Source) Latest() (UpstreamRelease, error) {
 // MaxZip bounds the Forever zip we accept (the real one is about 8 MB).
 const MaxZip = 256 << 20
 
-// Download fetches the Forever zip of r.
-func (s *Source) Download(r UpstreamRelease) (zipBytes []byte, a Asset, err error) {
-	a, ok := r.ForeverAsset()
+// ReleaseJSON downloads and parses the release's release.json; its raw bytes are returned too.
+func (s *Source) ReleaseJSON(r UpstreamRelease) (ReleaseJSON, Asset, error) {
+	a, ok := r.Asset(ReleaseJSONName)
 	if !ok {
-		return nil, a, fmt.Errorf("release %s has no %s", r.Tag, ForeverAssetName(r.Version()))
+		return ReleaseJSON{}, a, fmt.Errorf("release %s has no %s", r.Tag, ReleaseJSONName)
+	}
+	b, err := s.Get.Get(a.URL)
+	if err != nil {
+		return ReleaseJSON{}, a, err
+	}
+	rj, err := ParseReleaseJSON(b)
+	if err != nil {
+		return rj, a, fmt.Errorf("release %s: %w", r.Tag, err)
+	}
+	return rj, a, nil
+}
+
+// Download fetches the Forever zip of r: the asset release.json names when rj is given, else the
+// one ForeverAsset finds. With rj, the zip's sha256 must match it.
+func (s *Source) Download(r UpstreamRelease, rj *ReleaseJSON) (zipBytes []byte, a Asset, err error) {
+	ok := false
+	if rj != nil {
+		if art, found := rj.Forever(); found {
+			a, ok = r.Asset(art.File)
+		}
+		if !ok {
+			return nil, a, fmt.Errorf("release %s has no Forever asset named by %s", r.Tag, ReleaseJSONName)
+		}
+	} else if a, ok = r.ForeverAsset(); !ok {
+		return nil, a, fmt.Errorf("release %s has no Forever zip", r.Tag)
 	}
 	if a.Size > MaxZip {
 		return nil, a, fmt.Errorf("%s is %d bytes, over the %d limit", a.Name, a.Size, MaxZip)
@@ -170,6 +225,11 @@ func (s *Source) Download(r UpstreamRelease) (zipBytes []byte, a Asset, err erro
 	}
 	if len(b) > MaxZip {
 		return nil, a, fmt.Errorf("%s is over the %d byte limit", a.Name, MaxZip)
+	}
+	if rj != nil {
+		if err := rj.CheckZip(b); err != nil {
+			return nil, a, err
+		}
 	}
 	return b, a, nil
 }

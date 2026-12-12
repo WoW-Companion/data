@@ -35,7 +35,9 @@ commands:
   history          add a built dataset's revision to the build's kept revisions (revisions-<build>.json) and name the ones to prune
   release-check    print the latest Forever build, whether its dataset release exists and whether its revision is current
   questie-check    print the newest QuestieDB version and whether our questie-forever release of it is published
-  questie-build    decode QuestieDB's Forever release into the separate GPL-3.0 questie-forever release (dist/questie/)
+  questie-build    decode QuestieDB's Forever release, check it and diff it against the previous one, into the separate GPL-3.0 questie-forever release (dist/questie/)
+  questie-canary   decode QuestieDB's preview build with the same checks and diff; publishes nothing
+  questie-backcatalog  decode every stable QuestieDB Forever release and print a pass/fail table; publishes nothing
   questie-verify   check a questie-forever release directory against its manifest
 `
 
@@ -70,6 +72,10 @@ func main() {
 		err = runQuestieCheck(os.Args[2:])
 	case "questie-build":
 		err = runQuestieBuild(os.Args[2:])
+	case "questie-canary":
+		err = runQuestieCanary(os.Args[2:])
+	case "questie-backcatalog":
+		err = runQuestieBackCatalog(os.Args[2:])
 	case "questie-verify":
 		err = runQuestieVerify(os.Args[2:])
 	default:

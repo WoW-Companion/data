@@ -47,6 +47,11 @@ type Upstream struct {
 	AssetSHA256 string `json:"asset_sha256"`
 	Contract    int    `json:"contract"`
 	Authors     string `json:"authors"`
+	// ContractKnown is false when Contract is newer than the decoder was checked against
+	// (NewestKnownContract): the release was published because every check and the diff passed.
+	ContractKnown bool `json:"contract_known"`
+	// ReleaseJSON is what upstream's release.json said, read before the zip was downloaded.
+	ReleaseJSON *Signals `json:"release_json,omitempty"`
 }
 
 // File is a non-table file of a release and its hash.
@@ -81,7 +86,7 @@ func NewUpstream(r UpstreamRelease, a Asset, zipSHA string, d *Dataset) (Upstrea
 	}
 	return Upstream{Repository: "https://github.com/" + UpstreamRepo, Tag: r.Tag, Commit: commit,
 		SourceURL: "https://github.com/" + UpstreamRepo + "/tree/" + r.Tag, Asset: a.Name, AssetURL: a.URL, AssetSHA256: zipSHA,
-		Contract: d.Contract, Authors: authors}, nil
+		Contract: d.Contract, Authors: authors, ContractKnown: d.ContractKnown}, nil
 }
 
 // MinCountTables are the tables whose counts block a publish when they are zero or drop sharply.
@@ -197,7 +202,7 @@ Corresponding source
   Asset sha256: %s
 
 What we changed
-  The baked rows of QuestieDB_Forever.toc (storage contract %d) are decoded and written as Parquet
+  The baked rows of QuestieDB_Forever.toc (contract %d) are decoded and written as Parquet
   tables: quests, npcs, objects, items, areas (area id to UI map, subzone to parent zone) and
   npc_flag_bits. Spawn places also carry the UI map of their area. No Lua code of QuestieDB is copied
   or run. The decoder is in https://github.com/WoW-Companion/data (internal/questiedb), and

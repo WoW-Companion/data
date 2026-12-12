@@ -1,17 +1,28 @@
 name: questie
 
 # A separate GPL-3.0 release of QuestieDB's Forever data (docs/questie.md): questie-forever-<version>,
-# never part of a dataset-* release. Daily, it checks QuestieDB's newest stable release and publishes
-# ours when that version is new. A format the decoder does not read, or a count that is zero or fell
-# more than 20%, fails the run before anything is published; the previous release stays current.
+# never part of a dataset-* release. Three jobs:
+#   release      daily: publishes QuestieDB's newest stable release when it is new and it decodes and
+#                passes every check and the release diff, whatever its contract number. A failure
+#                publishes nothing; the previous release stays current.
+#   canary       daily: decodes upstream's `preview` build with the same checks and diff; never publishes.
+#   backcatalog  weekly: decodes every stable Forever release; never publishes.
+# Each job keeps one `questie-upstream-change` issue: opened or updated while it is red (or, for the
+# canary, while upstream's contract signals move), closed by its next green run.
 
 on:
   schedule:
-    - cron: "41 5 * * *"
+    - cron: "41 5 * * *" # release and canary
+    - cron: "23 4 * * 1" # backcatalog, Mondays
   workflow_dispatch:
     inputs:
+      job:
+        description: "Which job to run"
+        type: choice
+        options: [release, canary, backcatalog]
+        default: release
       version:
-        description: "QuestieDB version to build, such as 1.1.11 (empty: the newest stable release)"
+        description: "release job: QuestieDB version to build, such as 1.1.13 (empty: the newest stable release)"
         required: false
         default: ""
   push:
@@ -21,19 +32,26 @@ on:
       - "cmd/wowc-data/questie.go"
       - "schemas/questie-manifest.schema.json"
       - "scripts/questie-publish.sh"
+      - "scripts/questie-issue.sh"
       - ".github/workflows/questie.yml"
 
 permissions:
-  contents: write
-
-concurrency:
-  group: questie
-  cancel-in-progress: false
+  contents: read
 
 jobs:
   release:
+    if: >-
+      github.event_name == 'push' ||
+      (github.event_name == 'schedule' && github.event.schedule == '41 5 * * *') ||
+      (github.event_name == 'workflow_dispatch' && inputs.job == 'release')
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: write
+      issues: write
+    concurrency:
+      group: questie
+      cancel-in-progress: false
     env:
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -46,7 +64,7 @@ jobs:
       - name: Newest QuestieDB release and our release state
         id: check
         run: go run ./cmd/wowc-data questie-check -version "$VERSION_INPUT"
-      - name: Decode QuestieDB's Forever release
+      - name: Read release.json, decode, check and diff QuestieDB's Forever release
         if: steps.check.outputs.publish == 'true'
         run: go run ./cmd/wowc-data questie-build -version "${{ steps.check.outputs.version }}"
       - name: Pack and publish
@@ -55,3 +73,67 @@ jobs:
           VERSION: ${{ steps.check.outputs.version }}
           REPLACE: ${{ steps.check.outputs.exists }}
         run: scripts/questie-publish.sh
+      - name: Open, update or close the upstream-change issue
+        if: always()
+        env:
+          JOB: stable
+          OUTCOME: ${{ job.status }}
+        run: scripts/questie-issue.sh
+
+  canary:
+    if: >-
+      (github.event_name == 'schedule' && github.event.schedule == '41 5 * * *') ||
+      (github.event_name == 'workflow_dispatch' && inputs.job == 'canary')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      issues: write
+    concurrency:
+      group: questie-canary
+      cancel-in-progress: false
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Decode, check and diff QuestieDB's preview build (publishes nothing)
+        run: go run ./cmd/wowc-data questie-canary
+      - name: Open, update or close the upstream-change issue
+        if: always()
+        env:
+          JOB: preview
+          OUTCOME: ${{ job.status }}
+        run: scripts/questie-issue.sh
+
+  backcatalog:
+    if: >-
+      (github.event_name == 'schedule' && github.event.schedule == '23 4 * * 1') ||
+      (github.event_name == 'workflow_dispatch' && inputs.job == 'backcatalog')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      issues: write
+    concurrency:
+      group: questie-backcatalog
+      cancel-in-progress: false
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Decode every stable Forever release (publishes nothing)
+        run: go run ./cmd/wowc-data questie-backcatalog
+      - name: Open, update or close the upstream-change issue
+        if: always()
+        env:
+          JOB: backcatalog
+          OUTCOME: ${{ job.status }}
+        run: scripts/questie-issue.sh

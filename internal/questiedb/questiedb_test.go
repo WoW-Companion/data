@@ -2,7 +2,9 @@ package questiedb
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -48,18 +50,22 @@ func TestDecodeCBOR(t *testing.T) {
 	}
 }
 
+// TestBuildContracts: one synthetic fixture per supported contract (4, 5, 6) decodes as known; an
+// unknown newer contract with valid storage decodes too, marked not known.
 func TestBuildContracts(t *testing.T) {
-	for _, contract := range []int{4, 5} {
-		fsys := fixtureFS(contract)
-		d, err := Build(fsys)
+	for _, c := range []struct {
+		contract int
+		known    bool
+	}{{4, true}, {5, true}, {6, true}, {7, false}} {
+		d, err := Build(fixtureFS(c.contract))
 		if err != nil {
-			t.Fatalf("contract %d: %v", contract, err)
+			t.Fatalf("contract %d: %v", c.contract, err)
 		}
-		if d.Contract != contract {
-			t.Errorf("contract: got %d", d.Contract)
+		if d.Contract != c.contract || d.ContractKnown != c.known {
+			t.Errorf("contract %d: got %d, known %t", c.contract, d.Contract, d.ContractKnown)
 		}
 		if got := d.Counts(); got["quests"] != 2 || got["npcs"] != 2 || got["objects"] != 1 || got["items"] != 1 {
-			t.Errorf("contract %d counts: %v", contract, got)
+			t.Errorf("contract %d counts: %v", c.contract, got)
 		}
 	}
 }
@@ -142,17 +148,21 @@ func TestAreas(t *testing.T) {
 	}
 }
 
-func TestNewerContractRefused(t *testing.T) {
-	for _, c := range []struct {
-		contract int
-		want     string
-	}{{6, "contract 6"}, {99, "contract 99"}, {3, "contract 3"}} {
-		_, err := Build(fixtureFS(c.contract))
-		if !errors.Is(err, ErrContract) || !errors.Is(err, ErrFormat) || !strings.Contains(err.Error(), c.want) {
-			t.Errorf("contract %d: %v", c.contract, err)
+func TestContractGate(t *testing.T) {
+	// Below MinContract refuses by number; a non-number refuses as a format error.
+	for _, contract := range []int{3, 2} {
+		_, err := Build(fixtureFS(contract))
+		if !errors.Is(err, ErrContract) || !errors.Is(err, ErrFormat) || !strings.Contains(err.Error(), fmt.Sprintf("contract %d", contract)) {
+			t.Errorf("contract %d: %v", contract, err)
 		}
 	}
-	fsys := fixtureFS(5)
+	// A newer contract is no refusal: a storage change still fails through the decoder's own checks.
+	fsys := fixtureFS(7)
+	fsys[TOCName].Data = []byte(tocText(7, "Forever", []string{"## X-Quest-1-S: !!!", "## X-Quest-2-S: ???", "## X-Npc-3-S: @@@"}))
+	if _, err := Build(fsys); !errors.Is(err, ErrFormat) || errors.Is(err, ErrContract) {
+		t.Errorf("corrupted contract 7: want a decode ErrFormat, got %v", err)
+	}
+	fsys = fixtureFS(5)
 	fsys[TOCName].Data = []byte(tocText(5, "Cata", rowLines()))
 	if _, err := Build(fsys); !errors.Is(err, ErrFormat) {
 		t.Errorf("another flavor: %v", err)
@@ -236,7 +246,10 @@ func TestWriteManifestAndVerify(t *testing.T) {
 	d := mustBuild(t)
 	up := Upstream{Repository: "https://github.com/Questie/QuestieDB", Tag: "v1.2.3", Commit: strings.Repeat("ab", 20), SourceURL: "https://github.com/Questie/QuestieDB/tree/v1.2.3",
 		Asset: "QuestieDB-1.2.3-Forever.zip", AssetURL: "https://github.com/Questie/QuestieDB/releases/download/v1.2.3/QuestieDB-1.2.3-Forever.zip",
-		AssetSHA256: strings.Repeat("0", 64), Contract: 5, Authors: "Code: Dev Data: Many"}
+		AssetSHA256: strings.Repeat("0", 64), Contract: 5, Authors: "Code: Dev Data: Many", ContractKnown: true}
+	planned := 1
+	up.ReleaseJSON = &Signals{ReleaseJSONURL: "https://github.com/Questie/QuestieDB/releases/download/v1.2.3/release.json", ProducerCommit: up.Commit,
+		ContractVersion: 5, PlannedMinSupportedContract: &planned, ForeverSHA256: strings.Repeat("0", 64), Changelog: []ChangelogEntry{{"quest", "Fix", "abc"}}}
 	dir := t.TempDir()
 	m, err := Write(dir, d, up, fixtureFS(5), "1.2.3", "2026-12-07T00:00:00Z")
 	if err != nil {
@@ -273,6 +286,19 @@ func TestWriteManifestAndVerify(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "items.parquet"), []byte("x"), 0o644)
 	if err := Verify(dir); err == nil || !strings.Contains(err.Error(), "items.parquet") {
 		t.Errorf("tampered table: %v", err)
+	}
+	if !strings.Contains(string(b), `"contract_known": true`) || !strings.Contains(string(b), `"planned_min_supported_contract": 1`) {
+		t.Errorf("manifest.json lacks the contract fields:\n%s", b)
+	}
+	// A manifest from before contract_known and release_json (the published 1.1.11) still validates:
+	// it is the diff's previous release.
+	var old map[string]any
+	json.Unmarshal(b, &old)
+	delete(old["upstream"].(map[string]any), "contract_known")
+	delete(old["upstream"].(map[string]any), "release_json")
+	ob, _ := json.Marshal(old)
+	if _, err := DecodeManifest(ob); err != nil {
+		t.Errorf("an older manifest no longer validates: %v", err)
 	}
 	bad := strings.Replace(string(b), `"license": "GPL-3.0"`, `"license": "CC-BY-SA-4.0"`, 1)
 	if _, err := DecodeManifest([]byte(bad)); err == nil {
