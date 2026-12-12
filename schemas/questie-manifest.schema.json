@@ -22,7 +22,34 @@
         "asset_url": { "type": "string", "pattern": "^https://" },
         "asset_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
         "contract": { "type": "integer", "minimum": 1 },
-        "authors": { "type": "string", "minLength": 1 }
+        "authors": { "type": "string", "minLength": 1 },
+        "contract_known": { "type": "boolean" },
+        "release_json": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["release_json_url", "producer_commit", "contract_version", "forever_sha256", "changelog"],
+          "properties": {
+            "release_json_url": { "type": "string", "pattern": "^https://" },
+            "producer_commit": { "type": "string" },
+            "contract_version": { "type": "integer", "minimum": 1 },
+            "min_supported_contract": { "type": "integer", "minimum": 0 },
+            "planned_min_supported_contract": { "type": "integer", "minimum": 0 },
+            "forever_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+            "changelog": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["category", "text", "commit"],
+                "properties": {
+                  "category": { "type": "string" },
+                  "text": { "type": "string" },
+                  "commit": { "type": "string" }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "tables": {

@@ -108,8 +108,9 @@ type Dataset struct {
 	Areas       []Area
 	NPCFlagBits []FlagBit
 
-	Header   Header
-	Contract int
+	Header        Header
+	Contract      int
+	ContractKnown bool // Contract is one this decoder was checked against (ContractKnown)
 }
 
 // Counts are the row counts the publish guard compares.
@@ -168,7 +169,7 @@ func Build(fsys fs.FS) (*Dataset, error) {
 			ui[int(a.AreaID)] = *a.UIMapID
 		}
 	}
-	d := &Dataset{Areas: areas, Header: h, Contract: contract}
+	d := &Dataset{Areas: areas, Header: h, Contract: contract, ContractKnown: ContractKnown(contract)}
 	for name, bit := range bits {
 		d.NPCFlagBits = append(d.NPCFlagBits, FlagBit{name, int64(bit)})
 	}

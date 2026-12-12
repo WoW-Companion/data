@@ -9,8 +9,15 @@ import (
 // ReleaseAssets are the files a published release must hold; a release missing one is
 // incomplete and is replaced.
 func ReleaseAssets(version string) []string {
-	return []string{Name + "-" + version + ".tar.zst", ManifestFile, LicenseFile, NoticeFile}
+	return []string{ArchiveName(version), ManifestFile, LicenseFile, NoticeFile}
 }
+
+// ArchiveName is the release's packed folder.
+func ArchiveName(version string) string { return Name + "-" + version + ".tar.zst" }
+
+// DiffFile is the release diff, attached to each release from the first one that has a previous
+// release to compare with. It is not in ReleaseAssets: releases made before it existed stay complete.
+const DiffFile = "diff.json"
 
 // Published is one of our own questie-forever releases as GitHub lists it.
 type Published struct {
@@ -18,6 +25,7 @@ type Published struct {
 	Version  string
 	Complete bool // every file of ReleaseAssets is attached
 	Manifest string
+	Archive  string // the tar.zst's download URL, which the release diff reads
 }
 
 type ghRelease struct {
@@ -60,6 +68,7 @@ func (s *Source) PublishedReleases(repo string) ([]Published, error) {
 				}
 			}
 			p.Manifest = names[ManifestFile]
+			p.Archive = names[ArchiveName(ver)]
 			out = append(out, p)
 		}
 		if len(rels) < 100 {
@@ -88,37 +97,60 @@ func Find(ps []Published, version string) (Published, bool) {
 	return Published{}, false
 }
 
-// PreviousManifest reads the manifest of the newest complete release other than version; ok is
+// Previous is the newest complete published release other than the one being built.
+type Previous struct {
+	Tag      string
+	Manifest Manifest
+	Archive  string // download URL of its tar.zst
+}
+
+// PreviousRelease reads the manifest of the newest complete release other than version; ok is
 // false when there is none (the first release).
-func (s *Source) PreviousManifest(repo, version string) (m Manifest, tag string, ok bool, err error) {
+func (s *Source) PreviousRelease(repo, version string) (prev Previous, ok bool, err error) {
 	ps, err := s.PublishedReleases(repo)
 	if err != nil {
-		return m, "", false, err
+		return prev, false, err
 	}
 	for _, p := range ps {
-		if p.Version == version || !p.Complete || p.Manifest == "" {
+		if p.Version == version || !p.Complete || p.Manifest == "" || p.Archive == "" {
 			continue
 		}
 		b, err := s.Get.Get(p.Manifest)
 		if err != nil {
-			return m, "", false, fmt.Errorf("previous release %s: %w", p.Tag, err)
+			return prev, false, fmt.Errorf("previous release %s: %w", p.Tag, err)
 		}
-		m, err = DecodeManifest(b)
+		m, err := DecodeManifest(b)
 		if err != nil {
-			return m, "", false, fmt.Errorf("previous release %s: %w", p.Tag, err)
+			return prev, false, fmt.Errorf("previous release %s: %w", p.Tag, err)
 		}
-		return m, p.Tag, true, nil
+		return Previous{Tag: p.Tag, Manifest: m, Archive: p.Archive}, true, nil
 	}
-	return m, "", false, nil
+	return prev, false, nil
+}
+
+// ReadPrevious downloads the previous release's archive and reads its tables for the diff.
+func (s *Source) ReadPrevious(p Previous) (*Dataset, Columns, error) {
+	b, err := s.Get.Get(p.Archive)
+	if err != nil {
+		return nil, nil, fmt.Errorf("previous release %s: %w", p.Tag, err)
+	}
+	d, cols, err := ReadArchive(b)
+	if err != nil {
+		return nil, nil, fmt.Errorf("previous release %s: %w", p.Tag, err)
+	}
+	return d, cols, nil
 }
 
 // Notes is the release's description: what it is, where it came from, the counts and, with a
 // previous release, how they moved.
-func Notes(m Manifest, prev *Manifest, prevTag string) string {
+func Notes(m Manifest, prev *Manifest, prevTag string, diff *ReleaseDiff) string {
 	var b strings.Builder
 	up := m.Upstream
 	fmt.Fprintf(&b, "QuestieDB %s data for WoW: Forever, decoded into Parquet tables. **GPL-3.0**, separate from the `dataset-*` releases and not covered by their CC BY-SA 4.0 licence.\n\n", m.Version)
-	fmt.Fprintf(&b, "- Source: [QuestieDB %s](%s), commit `%s`, storage contract %d\n", up.Tag, up.SourceURL, up.Commit, up.Contract)
+	fmt.Fprintf(&b, "- Source: [QuestieDB %s](%s), commit `%s`, contract %d\n", up.Tag, up.SourceURL, up.Commit, up.Contract)
+	if !up.ContractKnown {
+		fmt.Fprintf(&b, "- **Warning:** contract %d is newer than this decoder was checked against (%d); it was published because every check and the release diff passed\n", up.Contract, NewestKnownContract)
+	}
 	fmt.Fprintf(&b, "- Credit: QuestieDB (%s)\n", up.Authors)
 	b.WriteString("- Licence: `LICENSE` (GNU GPL version 3), `NOTICE` (credit and source), `QUESTIEDB-LICENSE.md` (QuestieDB's own licensing notes)\n")
 	b.WriteString("- Verify: every file in `manifest.json` has a sha256; `wowc-data questie-verify <dir>` checks them\n\n")
@@ -149,6 +181,9 @@ func Notes(m Manifest, prev *Manifest, prevTag string) string {
 	}
 	if prev == nil {
 		b.WriteString("\nFirst release.\n")
+	}
+	if diff != nil && diff.Previous != "" {
+		b.WriteString("\n" + diff.Markdown())
 	}
 	return b.String()
 }
